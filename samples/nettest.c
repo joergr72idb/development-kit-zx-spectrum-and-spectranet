@@ -1,7 +1,7 @@
 /* nettest - a TCP connection through the Spectranet, with the plain Spectranet socket library
  * (libsocket): sends a line to the kit's echo server (tools/echo.py, port 6800 on the computer
  * Fuse runs on - in Fuse, 127.0.0.1 is that computer) and prints the answer.
- * Programs written for fujinet-lib use fujinet-network-zx instead (the same calls as FujiNet).
+ * Programs written for fujinet-lib use fujinet-network-zx-spectrum instead (the same calls as FujiNet).
  */
 #include <stdio.h>
 #include <string.h>

@@ -13,7 +13,7 @@ emulated Spectrum with a Spectranet to run them on, all on Linux.
 | Spectranet firmware v2.0 | the board's ROM, installed and configured into an emulated flash image by `tools/spectranet-flash.sh` |
 
 There is no FujiNet for the Spectrum. For programs written against fujinet-lib's network calls
-(`network_open`, `network_read`, ...) there is the separate layer **fujinet-network-zx**, which
+(`network_open`, `network_read`, ...) there is the separate layer **fujinet-network-zx-spectrum**, which
 offers them on top of the Spectranet's sockets (like fujinet-network-cpc on the CPC's M4 board).
 
 ## Setup (Debian/Ubuntu)
@@ -57,7 +57,7 @@ zcc +zx -vn -O2 prog.c -lndos -llibsocket -llibspectranet -create-app -o prog   
   time, for runs without a window.
 - **The Spectranet flash from a file** (`FUSE_SPECTRANET_FLASH`): Fuse starts with the installed
   and configured firmware, and the user's `~/.fuserc` is not touched (`HOME=build/fuse-home`).
-- **Two W5100 fixes**, both found with fujinet-network-zx's tests (2026-12-08):
+- **Two W5100 fixes**, both found with fujinet-network-zx-spectrum's tests (2026-12-08):
   - when the other side closed the connection, data still in the receive buffer was cut off after
     the first `recv` (the RECV command was ignored in CLOSE_WAIT);
   - a connection to a listening socket did not set the CON interrupt or the peer's address, so
