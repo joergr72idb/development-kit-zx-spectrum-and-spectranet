@@ -1,0 +1,41 @@
+#!/bin/bash
+# zx.sh run [TAPE]                      Fuse with a window: 48K + Spectranet, TAPE auto-loaded
+# zx.sh shot [TAPE] [KEYS] [FRAMES]     the same without a window: FRAMES frames (default 400) after
+#                                       the tape is loaded, then KEYS (tools/zxkeys.py), then the
+#                                       screen -> build/shot.png, build/shot.scr, build/shot.txt
+#
+# Fuse runs with HOME=build/fuse-home (it keeps its settings in ~/.fuserc) and the Spectranet flash
+# of opt/spectranet/flash.bin (installed and configured by tools/setup-linux.sh). In Fuse the
+# Spectranet's sockets are the host's: 127.0.0.1 is this computer.
+set -euo pipefail
+
+KIT=$(cd "$(dirname "$0")/.." && pwd)
+mode=${1:?run or shot}; tape=${2:-}; keys=${3:-}; frames=${4:-400}
+flash=$KIT/opt/spectranet/flash.bin
+[ -s "$flash" ] || { echo "no $flash: run tools/setup-linux.sh"; exit 1; }
+mkdir -p "$KIT/build/fuse-home"
+
+opts=(--machine 48 --spectranet --no-spectranet-disable --kempston)
+[ -n "$tape" ] && opts+=(--auto-load --traps --tape "$(realpath "$tape")")
+export HOME=$KIT/build/fuse-home FUSE_SPECTRANET_FLASH=$flash
+
+case $mode in
+run)
+    exec "$KIT/opt/fuse/bin/fuse" "${opts[@]}"
+    ;;
+shot)
+    out=$KIT/build
+    rm -f "$out/shot.png" "$out/shot.scr" "$out/shot.txt"
+    python3 -I "$KIT/tools/zxkeys.py" "wait $frames; $keys; shot $out/shot.png; scr $out/shot.scr; quit" \
+        > "$out/shot-script.txt"
+    FUSE_SCRIPT=$out/shot-script.txt timeout $(( frames / 50 + 120 )) \
+        "$KIT/opt/fuse-null/bin/fuse" "${opts[@]}" --no-sound > "$out/shot.log" 2>&1 || true
+    [ -s "$out/shot.scr" ] || { echo "no screenshot: see $out/shot.log"; exit 1; }
+    python3 -I "$KIT/tools/scr2txt.py" "$out/shot.scr" "$KIT/opt/fuse/share/fuse/48.rom" > "$out/shot.txt"
+    echo "build/shot.png, build/shot.txt:"
+    sed -e '/^$/d' "$out/shot.txt"
+    ;;
+*)
+    echo "usage: zx.sh run|shot [TAPE] [KEYS] [FRAMES]"; exit 1
+    ;;
+esac

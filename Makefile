@@ -1,0 +1,44 @@
+# ZX Spectrum kit: z88dk (sccz80, classic library) for the 48K, the Spectranet's C libraries,
+# Fuse with the Spectranet emulated.
+#
+#   tools/setup-linux.sh                     builds the tools into opt/ (once)
+#   make                                     the samples: build/samples/hello.tap, nettest.tap
+#   make run                                 Fuse in a window, 48K + Spectranet, hello.tap loaded
+#   make run TAP=/path/to/program.tap        another tape
+#   make shot TAP=build/samples/nettest.tap  no window: FRAMES frames (400) after loading, then
+#            KEYS='type 10 PRINT 6*7\n'      KEYS (tools/zxkeys.py), screen -> build/shot.png/.txt
+#   make echo                                a TCP echo server on 127.0.0.1:6800 for nettest
+#
+# Your program: source env.sh (PATH, ZCCCFG), then
+#   zcc +zx -vn prog.c -lndos -llibsocket -llibspectranet -create-app -o prog
+
+Z88DK   := $(CURDIR)/opt/z88dk
+export PATH := $(Z88DK)/bin:$(PATH)
+export ZCCCFG := $(Z88DK)/lib/config/
+
+ZCC     := zcc +zx -vn -O2
+NETLIBS := -lndos -llibsocket -llibspectranet
+TAP     ?= build/samples/hello.tap
+KEYS    ?=
+FRAMES  ?= 400
+SAMPLES := hello nettest
+
+.PHONY: all run shot echo clean
+
+all: $(SAMPLES:%=build/samples/%.tap)
+
+build/samples/%.tap: samples/%.c
+	@mkdir -p build/samples
+	cd build/samples && $(ZCC) ../../$< $(NETLIBS) -create-app -o $*
+
+run: $(if $(filter build/samples/%,$(TAP)),$(TAP))
+	tools/zx.sh run $(TAP)
+
+shot: $(if $(filter build/samples/%,$(TAP)),$(TAP))
+	tools/zx.sh shot $(TAP) '$(KEYS)' $(FRAMES)
+
+echo:
+	python3 tools/echo.py 6800
+
+clean:
+	rm -rf build/samples build/shot.*

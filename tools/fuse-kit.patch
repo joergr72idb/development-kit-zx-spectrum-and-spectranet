@@ -1,0 +1,197 @@
+--- a/spectrum.c
++++ b/spectrum.c
+@@ -87,6 +87,95 @@
+   /* .snapshot_to = */ NULL
+ };
+ 
++/* --- kit automation (development-kit-zx-spectrum-and-spectranet) ---------------------------
++   FUSE_SCRIPT=<file>: one command per line, run from the frame event (50 per second):
++     wait N          let N frames pass
++     key K[+K...]    press, hold 4 frames, release, 4 frames gap (K: a-z 0-9 enter space caps sym)
++     down K / up K   hold / release a key (for games)
++     shot FILE.png   screenshot (normal scaler)       scr FILE.scr   the raw 6912-byte screen
++     snap FILE.szx   snapshot                         quit           exit Fuse
++     nmi             the NMI button (Spectranet menu) reset          hard reset
++     flash FILE      save the Spectranet flash (load it with FUSE_SPECTRANET_FLASH=FILE)
++   Lines starting with # are ignored. Without FUSE_SCRIPT nothing changes. */
++#include <ctype.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "fuse.h"
++#include "screenshot.h"
++#include "snapshot.h"
++#include "ui/scaler/scaler.h"
++#include "peripherals/spectranet.h"
++#include "z80/z80.h"
++
++static FILE *kit_script;
++static int kit_script_tried, kit_wait;
++static keyboard_key_name kit_held[ 4 ]; static int kit_held_count, kit_release_at;
++
++static keyboard_key_name
++kit_key( const char *name )
++{
++  if( strlen( name ) == 1 && isalnum( (unsigned char)name[0] ) )
++    return (keyboard_key_name)tolower( (unsigned char)name[0] );
++  if( !strcmp( name, "enter" ) ) return KEYBOARD_Enter;
++  if( !strcmp( name, "space" ) ) return KEYBOARD_space;
++  if( !strcmp( name, "caps" ) ) return KEYBOARD_Caps;
++  if( !strcmp( name, "sym" ) ) return KEYBOARD_Symbol;
++  fprintf( stderr, "FUSE_SCRIPT: unknown key '%s'\n", name );
++  return KEYBOARD_NONE;
++}
++
++static void
++kit_keys( char *spec, int press )
++{
++  char *k;
++  for( k = strtok( spec, "+" ); k; k = strtok( NULL, "+" ) ) {
++    keyboard_key_name key = kit_key( k );
++    if( key == KEYBOARD_NONE ) continue;
++    if( press ) keyboard_press( key ); else keyboard_release( key );
++    if( press == 2 && kit_held_count < 4 ) kit_held[ kit_held_count++ ] = key;
++  }
++}
++
++static void
++kit_script_frame( void )
++{
++  char line[ 512 ], cmd[ 32 ], arg[ 480 ];
++  if( !kit_script_tried ) {
++    const char *name = getenv( "FUSE_SCRIPT" );
++    kit_script_tried = 1;
++    if( name && !( kit_script = fopen( name, "r" ) ) )
++      fprintf( stderr, "FUSE_SCRIPT: can't open %s\n", name );
++  }
++  if( !kit_script ) return;
++  if( kit_held_count && --kit_release_at == 0 ) {
++    while( kit_held_count ) keyboard_release( kit_held[ --kit_held_count ] );
++    kit_wait = 4;
++  }
++  if( kit_held_count ) return;
++  if( kit_wait > 0 ) { kit_wait--; return; }
++  while( fgets( line, sizeof( line ), kit_script ) ) {
++    arg[0] = 0;
++    if( sscanf( line, "%31s %479[^\n]", cmd, arg ) < 1 || cmd[0] == '#' ) continue;
++    if( !strcmp( cmd, "wait" ) ) { kit_wait = atoi( arg ); return; }
++    if( !strcmp( cmd, "key" ) ) { kit_keys( arg, 2 ); kit_release_at = 4; return; }
++    if( !strcmp( cmd, "down" ) ) { kit_keys( arg, 1 ); continue; }
++    if( !strcmp( cmd, "up" ) ) { kit_keys( arg, 0 ); continue; }
++#ifdef USE_LIBPNG
++    if( !strcmp( cmd, "shot" ) ) { screenshot_write( arg, SCALER_NORMAL ); continue; }
++#endif
++    if( !strcmp( cmd, "scr" ) ) { screenshot_scr_write( arg ); continue; }
++    if( !strcmp( cmd, "snap" ) ) { snapshot_write( arg ); continue; }
++    if( !strcmp( cmd, "nmi" ) ) { event_add( 0, z80_nmi_event ); kit_wait = 4; return; }
++    if( !strcmp( cmd, "reset" ) ) { machine_reset( 1 ); kit_wait = 4; return; }
++    if( !strcmp( cmd, "flash" ) ) { spectranet_kit_flash_save( arg ); continue; }
++    if( !strcmp( cmd, "quit" ) ) { fuse_exiting = 1; return; }
++    fprintf( stderr, "FUSE_SCRIPT: unknown command '%s'\n", cmd );
++  }
++  fclose( kit_script ); kit_script = NULL;
++}
++/* --- end of kit automation --- */
++
+ static void
+ spectrum_frame_event_fn( libspectrum_dword last_tstates, int type,
+ 			 void *user_data )
+@@ -99,6 +188,7 @@
+   ui_joystick_poll();
+   timer_estimate_speed();
+   debugger_add_time_events();
++  kit_script_frame();
+   ui_event();
+   ui_error_frame();
+ }
+--- a/peripherals/spectranet.c
++++ b/peripherals/spectranet.c
+@@ -24,6 +24,9 @@
+ 
+ #include <config.h>
+ 
++#include <stdio.h>
++#include <stdlib.h>
++
+ #include <string.h>
+ 
+ #include "compat.h"
+@@ -62,6 +65,7 @@
+ 
+ static nic_w5100_t *w5100;
+ static flash_am29f010_t *flash_rom;
++static libspectrum_byte *kit_flash_rom; /* kit: the flash contents, for FUSE_SPECTRANET_FLASH */
+ 
+ #endif
+ 
+@@ -225,6 +229,16 @@
+     /* Pages 0x00 to 0x1f are the flash ROM */
+     rom = memory_pool_allocate_persistent( SPECTRANET_ROM_LENGTH, 1 );
+     memset( rom, 0xff, SPECTRANET_ROM_LENGTH );
++    kit_flash_rom = rom;
++    { /* kit: start with a saved flash image (see spectranet_kit_flash_save) */
++      const char *name = getenv( "FUSE_SPECTRANET_FLASH" );
++      FILE *f = name ? fopen( name, "rb" ) : NULL;
++      if( f ) {
++        if( fread( rom, 1, SPECTRANET_ROM_LENGTH, f ) != SPECTRANET_ROM_LENGTH )
++          fprintf( stderr, "FUSE_SPECTRANET_FLASH: %s is short\n", name );
++        fclose( f );
++      } else if( name ) fprintf( stderr, "FUSE_SPECTRANET_FLASH: can't open %s\n", name );
++    }
+ 
+     for( i = 0; i < SPECTRANET_ROM_LENGTH / SPECTRANET_PAGE_LENGTH; i++ ) {
+       int base = (SPECTRANET_ROM_BASE + i) * MEMORY_PAGES_IN_4K;
+@@ -566,3 +580,15 @@
+ }
+ 
+ #endif			/* #ifdef BUILD_SPECTRANET */
++
++/* kit: write the flash contents to a file (FUSE_SCRIPT command "flash FILE") */
++int
++spectranet_kit_flash_save( const char *filename )
++{
++  FILE *f;
++  if( !kit_flash_rom ) { fprintf( stderr, "flash: Spectranet not active\n" ); return 1; }
++  f = fopen( filename, "wb" );
++  if( !f ) return 1;
++  fwrite( kit_flash_rom, 1, SPECTRANET_ROM_LENGTH, f );
++  return fclose( f );
++}
+--- a/peripherals/spectranet.h
++++ b/peripherals/spectranet.h
+@@ -42,4 +42,6 @@
+ extern int spectranet_programmable_trap_active;
+ extern libspectrum_word spectranet_programmable_trap;
+ 
++int spectranet_kit_flash_save( const char *filename );
++
+ #endif /* #ifndef FUSE_SPECTRANET_H */
+--- a/peripherals/nic/w5100_socket.c
++++ b/peripherals/nic/w5100_socket.c
+@@ -353,8 +353,12 @@
+ static void
+ w5100_socket_recv( nic_w5100_t *self, nic_w5100_socket_t *socket )
+ {
++  /* kit: also in CLOSE_WAIT - the peer has closed, but what it sent before is still in the
++     buffer and is read as usual (without this, rx_rsr stood still and RECV never came back:
++     the rest of the data was lost) */
+   if( socket->state == W5100_SOCKET_STATE_UDP ||
+-    socket->state == W5100_SOCKET_STATE_ESTABLISHED ) {
++    socket->state == W5100_SOCKET_STATE_ESTABLISHED ||
++    socket->state == W5100_SOCKET_STATE_CLOSE_WAIT ) {
+     socket->rx_rsr -= socket->rx_rd - socket->old_rx_rd;
+     socket->old_rx_rd = socket->rx_rd;
+     if( socket->rx_rsr != 0 )
+@@ -617,6 +621,12 @@
+ 
+   socket->fd = new_fd;
+   socket->state = W5100_SOCKET_STATE_ESTABLISHED;
++  /* kit: as the real W5100, a connection to a listening socket sets the CON interrupt and the
++     peer's address (the Spectranet's accept() and poll wait for CON; without it no client
++     was ever seen) */
++  memcpy( socket->dip, &sa.sin_addr.s_addr, 4 );
++  memcpy( socket->dport, &sa.sin_port, 2 );
++  socket->ir |= 1 << 0;
+ }
+ 
+ static void
