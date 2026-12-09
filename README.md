@@ -57,11 +57,15 @@ zcc +zx -vn -O2 prog.c -lndos -llibsocket -llibspectranet -create-app -o prog   
   time, for runs without a window.
 - **The Spectranet flash from a file** (`FUSE_SPECTRANET_FLASH`): Fuse starts with the installed
   and configured firmware, and the user's `~/.fuserc` is not touched (`HOME=build/fuse-home`).
-- **Two W5100 fixes**, both found with fujinet-network-zx-spectrum's tests (2026-12-08):
+- **Three W5100 fixes**, found with fujinet-network-zx-spectrum's tests (2026-12-08/09):
   - when the other side closed the connection, data still in the receive buffer was cut off after
     the first `recv` (the RECV command was ignored in CLOSE_WAIT);
   - a connection to a listening socket did not set the CON interrupt or the peer's address, so
     `poll_fd` never reported a new client to a server on the Spectrum.
+  - a DISCON right after a SEND (the Spectranet's `close()` after a `send()`) disconnected before
+    Fuse's I/O thread had sent the data, so the last write could be lost; like a real W5100, DISCON
+    now waits until the data is out (2026-12-09: fujinet-network-zx-spectrum's `make test` lost
+    its final `DONE` line in 4 of 4 runs before, 14 of 14 runs passed after).
 
 ## Notes on z88dk 2.5
 
