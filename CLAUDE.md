@@ -1,0 +1,26 @@
+# CLAUDE.md - Development kit for the ZX Spectrum and Spectranet
+
+Toolchain only - real programs live in their own project folders and point to this kit
+(e.g. quest-of-the-four/clients/zx, fujinet-network-zx-spectrum).
+
+- `tools/setup-linux.sh` builds z88dk, the Spectranet libraries and Fuse 1.6.0 (gtk + null UI) into
+  `opt/`. It rebuilds Fuse only when opt/fuse or opt/fuse-null is missing: after a change to
+  tools/fuse-kit.patch run `rm -rf opt/fuse opt/fuse-null && tools/setup-linux.sh`.
+- Patch work: unpack src/dl/fuse-1.6.0.tar.gz twice (a, b), apply the patch to b, edit, then
+  `diff -ruN a b`, strip the timestamps and `diff -ruN` lines.
+- W5100 fixes in the patch (all found with fujinet-network-zx-spectrum's `make test`): RECV in
+  CLOSE_WAIT, CON interrupt on accept, DISCON waits for pending SEND data (the Spectranet's close
+  is DISCON, wait for its interrupt, CLOSE - Fuse closed the host socket before its I/O thread
+  had sent the last write).
+- **MCP (2026-12-09):** tools/zx_mcp.py (stdio, stdlib only, `.mcp.json` name `zx-spectrum`),
+  `make mcp` (= zx.sh mcp; MCP_HIDDEN=1 uses fuse-null). It talks to the patch's FUSE_CONTROL unix
+  socket (build/fuse.sock, 0600, one client, one JSON line per command). Breakpoints are Fuse's own
+  debugger: debugger_trap() calls kit_control_halt(), which keeps polling the socket and
+  ui_event() while stopped (no debugger window). A frame command interrupted by a breakpoint must
+  answer `stopped` from the halt loop - otherwise client and Fuse deadlock. When the client goes,
+  all breakpoints are removed and the Z80 runs on.
+- `make` builds the samples with `-m` (build/samples/NAME.map); the tape is byte-identical. The
+  map also has the Spectranet ROM entry points as constants (SOCKET 3E00, CONNECT 3E0F, SEND 3E12,
+  RECV 3E15). zx_mcp prefers real names over `__` section markers at the same address.
+- 48K BASIC is keyword-based: `RANDOMIZE USR 32768` = keys t, caps+sym, l, then `32768\n`
+  (nettest's main is reached via CRT_ORG_CODE 8000h). scr2txt reads only the ROM font.

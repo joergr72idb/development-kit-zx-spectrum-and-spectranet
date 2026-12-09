@@ -8,6 +8,7 @@
 #   make shot TAP=build/samples/nettest.tap  no window: FRAMES frames (400) after loading, then
 #            KEYS='type 10 PRINT 6*7\n'      KEYS (tools/zxkeys.py), screen -> build/shot.png/.txt
 #   make echo                                a TCP echo server on 127.0.0.1:6800 for nettest
+#   make mcp [TAP=...]  Fuse for an AI agent (tools/zx_mcp.py, .mcp.json): keys, screen, memory, breakpoints. MCP_HIDDEN=1: no window
 #
 # Your program: source env.sh (PATH, ZCCCFG), then
 #   zcc +zx -vn prog.c -lndos -llibsocket -llibspectranet -create-app -o prog
@@ -23,19 +24,23 @@ KEYS    ?=
 FRAMES  ?= 400
 SAMPLES := hello nettest
 
-.PHONY: all run shot echo clean
+.PHONY: all run shot echo mcp clean
 
 all: $(SAMPLES:%=build/samples/%.tap)
 
 build/samples/%.tap: samples/%.c
 	@mkdir -p build/samples
-	cd build/samples && $(ZCC) ../../$< $(NETLIBS) -create-app -o $*
+	cd build/samples && $(ZCC) ../../$< $(NETLIBS) -create-app -o $* -m
 
 run: $(if $(filter build/samples/%,$(TAP)),$(TAP))
 	tools/zx.sh run $(TAP)
 
 shot: $(if $(filter build/samples/%,$(TAP)),$(TAP))
 	tools/zx.sh shot $(TAP) '$(KEYS)' $(FRAMES)
+
+MCP_HIDDEN ?=
+mcp: $(if $(filter build/samples/%,$(TAP)),$(TAP))
+	MCP_HIDDEN=$(MCP_HIDDEN) tools/zx.sh mcp $(TAP)
 
 echo:
 	python3 tools/echo.py 6800

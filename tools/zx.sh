@@ -35,7 +35,15 @@ shot)
     echo "build/shot.png, build/shot.txt:"
     sed -e '/^$/d' "$out/shot.txt"
     ;;
+mcp)
+    export FUSE_CONTROL=$KIT/build/fuse.sock
+    echo "Fuse starts for MCP (control socket $FUSE_CONTROL); close it with its window or the quit tool"
+    if [ -n "${MCP_HIDDEN:-}" ]; then
+        exec "$KIT/opt/fuse-null/bin/fuse" "${opts[@]}" --no-sound > "$KIT/build/fuse-mcp.log" 2>&1
+    fi
+    exec "$KIT/opt/fuse/bin/fuse" "${opts[@]}"
+    ;;
 *)
-    echo "usage: zx.sh run|shot [TAPE] [KEYS] [FRAMES]"; exit 1
+    echo "usage: zx.sh run|shot|mcp [TAPE] [KEYS] [FRAMES]"; exit 1
     ;;
 esac

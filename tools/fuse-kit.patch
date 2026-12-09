@@ -1,3 +1,18 @@
+--- a/debugger/debugger.c
++++ b/debugger/debugger.c
+@@ -98,9 +98,12 @@
+ }
+ 
+ /* Activate the debugger */
++int kit_control_halt( void );   /* kit: spectrum.c, FUSE_CONTROL */
++
+ int
+ debugger_trap( void )
+ {
++  if( kit_control_halt() ) return 0;   /* kit: a control client handles the stop */
+   return ui_debugger_activate();
+ }
+ 
 --- a/peripherals/nic/w5100_internals.h
 +++ b/peripherals/nic/w5100_internals.h
 @@ -118,6 +118,7 @@
@@ -169,7 +184,7 @@
  #endif /* #ifndef FUSE_SPECTRANET_H */
 --- a/spectrum.c
 +++ b/spectrum.c
-@@ -87,6 +87,95 @@
+@@ -87,6 +87,418 @@
    /* .snapshot_to = */ NULL
  };
  
@@ -182,21 +197,48 @@
 +     snap FILE.szx   snapshot                         quit           exit Fuse
 +     nmi             the NMI button (Spectranet menu) reset          hard reset
 +     flash FILE      save the Spectranet flash (load it with FUSE_SPECTRANET_FLASH=FILE)
-+   Lines starting with # are ignored. Without FUSE_SCRIPT nothing changes. */
++   Lines starting with # are ignored. Without FUSE_SCRIPT nothing changes.
++
++   FUSE_CONTROL=<socket path>: the same commands from one client at a time over a UNIX socket
++   (owner-only), one per line, each answered with one line of JSON ({"ok":true,...} or
++   {"ok":false,"error":"..."}); the frame commands (wait, key, nmi, reset) answer when they are
++   done. More commands, for debuggers (tools/zx_mcp.py):
++     ping, status          frames, halted, pc
++     regs                  the Z80 registers
++     peek ADDR LEN         memory as hex (as the Z80 sees it)     poke ADDR HEX
++     disasm ADDR N         N instructions from Fuse's disassembler
++     break ADDR [if COND]  an execute breakpoint (COND in Fuse's debugger syntax)
++     delete [ID]           one breakpoint, or all             breaks   the list
++     pause                 stop before the next instruction (answers when stopped)
++     continue / step       run on / execute one instruction (step answers when done)
++   A breakpoint stops the machine here instead of in Fuse's debugger window: Fuse waits and
++   keeps answering the socket until continue or step. When the client goes, its breakpoints are
++   removed and a stopped machine runs on. Without FUSE_CONTROL nothing changes. */
 +#include <ctype.h>
++#include <errno.h>
++#include <fcntl.h>
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++#include <unistd.h>
 +#include "fuse.h"
 +#include "screenshot.h"
 +#include "snapshot.h"
 +#include "ui/scaler/scaler.h"
 +#include "peripherals/spectranet.h"
++#include "debugger/debugger.h"
++#include "debugger/breakpoint.h"
++#include "debugger/debugger_internals.h"
 +#include "z80/z80.h"
++#include "memory_pages.h"
 +
 +static FILE *kit_script;
 +static int kit_script_tried, kit_wait;
 +static keyboard_key_name kit_held[ 4 ]; static int kit_held_count, kit_release_at;
++static unsigned long kit_frames;
 +
 +static keyboard_key_name
 +kit_key( const char *name )
@@ -223,8 +265,41 @@
 +  }
 +}
 +
++/* one script command: 1 = it takes frames (wait, key, nmi, reset), 0 = done, -1 = unknown */
++static int
++kit_exec( const char *cmd, char *arg )
++{
++  if( !strcmp( cmd, "wait" ) ) { kit_wait = atoi( arg ); return 1; }
++  if( !strcmp( cmd, "key" ) ) { kit_keys( arg, 2 ); kit_release_at = 4; return 1; }
++  if( !strcmp( cmd, "down" ) ) { kit_keys( arg, 1 ); return 0; }
++  if( !strcmp( cmd, "up" ) ) { kit_keys( arg, 0 ); return 0; }
++#ifdef USE_LIBPNG
++  if( !strcmp( cmd, "shot" ) ) { screenshot_write( arg, SCALER_NORMAL ); return 0; }
++#endif
++  if( !strcmp( cmd, "scr" ) ) { screenshot_scr_write( arg ); return 0; }
++  if( !strcmp( cmd, "snap" ) ) { snapshot_write( arg ); return 0; }
++  if( !strcmp( cmd, "nmi" ) ) { event_add( 0, z80_nmi_event ); kit_wait = 4; return 1; }
++  if( !strcmp( cmd, "reset" ) ) { machine_reset( 1 ); kit_wait = 4; return 1; }
++  if( !strcmp( cmd, "flash" ) ) { spectranet_kit_flash_save( arg ); return 0; }
++  if( !strcmp( cmd, "quit" ) ) { fuse_exiting = 1; return 0; }
++  return -1;
++}
++
++/* the held keys and waits of a frame command: 1 while it still runs */
++static int
++kit_busy( void )
++{
++  if( kit_held_count && --kit_release_at == 0 ) {
++    while( kit_held_count ) keyboard_release( kit_held[ --kit_held_count ] );
++    kit_wait = 4;
++  }
++  if( kit_held_count ) return 1;
++  if( kit_wait > 0 ) { kit_wait--; return 1; }
++  return 0;
++}
++
 +static void
-+kit_script_frame( void )
++kit_script_lines( void )
 +{
 +  char line[ 512 ], cmd[ 32 ], arg[ 480 ];
 +  if( !kit_script_tried ) {
@@ -234,42 +309,305 @@
 +      fprintf( stderr, "FUSE_SCRIPT: can't open %s\n", name );
 +  }
 +  if( !kit_script ) return;
-+  if( kit_held_count && --kit_release_at == 0 ) {
-+    while( kit_held_count ) keyboard_release( kit_held[ --kit_held_count ] );
-+    kit_wait = 4;
-+  }
-+  if( kit_held_count ) return;
-+  if( kit_wait > 0 ) { kit_wait--; return; }
 +  while( fgets( line, sizeof( line ), kit_script ) ) {
++    int r;
 +    arg[0] = 0;
 +    if( sscanf( line, "%31s %479[^\n]", cmd, arg ) < 1 || cmd[0] == '#' ) continue;
-+    if( !strcmp( cmd, "wait" ) ) { kit_wait = atoi( arg ); return; }
-+    if( !strcmp( cmd, "key" ) ) { kit_keys( arg, 2 ); kit_release_at = 4; return; }
-+    if( !strcmp( cmd, "down" ) ) { kit_keys( arg, 1 ); continue; }
-+    if( !strcmp( cmd, "up" ) ) { kit_keys( arg, 0 ); continue; }
-+#ifdef USE_LIBPNG
-+    if( !strcmp( cmd, "shot" ) ) { screenshot_write( arg, SCALER_NORMAL ); continue; }
-+#endif
-+    if( !strcmp( cmd, "scr" ) ) { screenshot_scr_write( arg ); continue; }
-+    if( !strcmp( cmd, "snap" ) ) { snapshot_write( arg ); continue; }
-+    if( !strcmp( cmd, "nmi" ) ) { event_add( 0, z80_nmi_event ); kit_wait = 4; return; }
-+    if( !strcmp( cmd, "reset" ) ) { machine_reset( 1 ); kit_wait = 4; return; }
-+    if( !strcmp( cmd, "flash" ) ) { spectranet_kit_flash_save( arg ); continue; }
-+    if( !strcmp( cmd, "quit" ) ) { fuse_exiting = 1; return; }
-+    fprintf( stderr, "FUSE_SCRIPT: unknown command '%s'\n", cmd );
++    r = kit_exec( cmd, arg );
++    if( r == 1 || fuse_exiting ) return;
++    if( r < 0 ) fprintf( stderr, "FUSE_SCRIPT: unknown command '%s'\n", cmd );
 +  }
 +  fclose( kit_script ); kit_script = NULL;
++}
++
++/* ---- FUSE_CONTROL ---- */
++static int kit_listen_fd = -1, kit_client_fd = -1, kit_control_tried;
++static int kit_pending;          /* a frame command or pause runs; answered when done */
++static int kit_step_pending;     /* a step: answered at the next stop */
++static int kit_resume;           /* leave kit_control_halt */
++static int kit_halted;
++static char kit_in[ 4096 ]; static size_t kit_in_len;
++static char *kit_out; static size_t kit_out_size;
++
++static void
++kit_send( const char *text )
++{
++  size_t len = strlen( text ), done = 0;
++  if( kit_client_fd < 0 ) return;
++  while( done < len ) {
++    ssize_t n = send( kit_client_fd, text + done, len - done, MSG_NOSIGNAL );
++    if( n < 0 ) {
++      if( errno == EAGAIN || errno == EINTR ) { usleep( 1000 ); continue; }
++      return;
++    }
++    done += n;
++  }
++  send( kit_client_fd, "\n", 1, MSG_NOSIGNAL );
++}
++
++static char *
++kit_buf( size_t need )
++{
++  if( need > kit_out_size ) {
++    kit_out = realloc( kit_out, need );
++    kit_out_size = need;
++  }
++  return kit_out;
++}
++
++static void
++kit_error( const char *text )
++{
++  char *b = kit_buf( strlen( text ) + 40 );
++  sprintf( b, "{\"ok\":false,\"error\":\"%s\"}", text );
++  kit_send( b );
++}
++
++static void
++kit_ok( void )
++{
++  kit_send( "{\"ok\":true}" );
++}
++
++static void
++kit_regs( void )
++{
++  char *b = kit_buf( 512 );
++  sprintf( b, "{\"ok\":true,\"pc\":%u,\"sp\":%u,\"af\":%u,\"bc\":%u,\"de\":%u,\"hl\":%u,"
++           "\"ix\":%u,\"iy\":%u,\"af_\":%u,\"bc_\":%u,\"de_\":%u,\"hl_\":%u,\"i\":%u,\"r\":%u,"
++           "\"im\":%u,\"iff1\":%u,\"iff2\":%u,\"halt\":%d,\"halted\":%d,\"frames\":%lu}",
++           z80.pc.w, z80.sp.w, z80.af.w, z80.bc.w, z80.de.w, z80.hl.w, z80.ix.w, z80.iy.w,
++           z80.af_.w, z80.bc_.w, z80.de_.w, z80.hl_.w, z80.i,
++           (unsigned)( ( z80.r & 0x7f ) | ( z80.r7 & 0x80 ) ), z80.im, z80.iff1, z80.iff2, z80.halted,
++           kit_halted, kit_frames );
++  kit_send( b );
++}
++
++static void
++kit_breaks( void )
++{
++  GSList *ptr; char *b = kit_buf( 64 + 80 * ( g_slist_length( debugger_breakpoints ) + 1 ) );
++  size_t n = sprintf( b, "{\"ok\":true,\"breakpoints\":[" );
++  for( ptr = debugger_breakpoints; ptr; ptr = ptr->next ) {
++    debugger_breakpoint *bp = ptr->data;
++    if( bp->type != DEBUGGER_BREAKPOINT_TYPE_EXECUTE ) continue;
++    n += sprintf( b + n, "%s{\"id\":%lu,\"addr\":%u,\"condition\":%s}",
++                  ptr == debugger_breakpoints ? "" : ",", (unsigned long)bp->id,
++                  bp->value.address.offset, bp->condition ? "true" : "false" );
++  }
++  sprintf( b + n, "]}" );
++  kit_send( b );
++}
++
++/* one line from the client */
++static void
++kit_command( char *line, int halted )
++{
++  char cmd[ 32 ], arg[ 480 ]; unsigned a, len, i;
++  arg[0] = 0;
++  if( sscanf( line, "%31s %479[^\n]", cmd, arg ) < 1 ) return;
++
++  if( !strcmp( cmd, "ping" ) ) { kit_send( "{\"ok\":true,\"name\":\"fuse-kit\"}" ); return; }
++  if( !strcmp( cmd, "status" ) ) {
++    char *b = kit_buf( 128 );
++    sprintf( b, "{\"ok\":true,\"halted\":%d,\"pc\":%u,\"frames\":%lu,\"breakpoints\":%u}",
++             halted, z80.pc.w, kit_frames, g_slist_length( debugger_breakpoints ) );
++    kit_send( b ); return;
++  }
++  if( !strcmp( cmd, "regs" ) ) { kit_regs(); return; }
++  if( !strcmp( cmd, "peek" ) ) {
++    char *b; size_t n;
++    if( sscanf( arg, "%i %i", (int *)&a, (int *)&len ) != 2 || len < 1 || len > 65536 ) {
++      kit_error( "peek ADDR LEN (LEN 1-65536)" ); return;
++    }
++    b = kit_buf( 2 * len + 64 );
++    n = sprintf( b, "{\"ok\":true,\"addr\":%u,\"data\":\"", a & 0xffff );
++    for( i = 0; i < len; i++ )
++      n += sprintf( b + n, "%02x", readbyte_internal( ( a + i ) & 0xffff ) );
++    sprintf( b + n, "\"}" );
++    kit_send( b ); return;
++  }
++  if( !strcmp( cmd, "poke" ) ) {
++    char hex[ 480 ]; unsigned byte;
++    if( sscanf( arg, "%i %479s", (int *)&a, hex ) != 2 || strlen( hex ) % 2 ) {
++      kit_error( "poke ADDR HEX" ); return;
++    }
++    for( i = 0; hex[ 2 * i ]; i++ ) {
++      if( sscanf( hex + 2 * i, "%2x", &byte ) != 1 ) { kit_error( "bad hex" ); return; }
++      writebyte_internal( ( a + i ) & 0xffff, byte );
++    }
++    kit_ok(); return;
++  }
++  if( !strcmp( cmd, "disasm" ) ) {
++    char *b, text[ 80 ]; size_t n, l, j; unsigned count = 8;
++    if( sscanf( arg, "%i %i", (int *)&a, (int *)&count ) < 1 || count < 1 || count > 200 ) {
++      kit_error( "disasm ADDR [N]" ); return;
++    }
++    b = kit_buf( 64 + 128 * count );
++    n = sprintf( b, "{\"ok\":true,\"lines\":[" );
++    for( i = 0; i < count; i++ ) {
++      debugger_disassemble( text, sizeof( text ), &l, a & 0xffff );
++      for( j = 0; text[ j ]; j++ ) if( text[ j ] == '"' || text[ j ] == '\\' ) text[ j ] = '\'';
++      n += sprintf( b + n, "%s{\"addr\":%u,\"len\":%lu,\"text\":\"%s\"}", i ? "," : "",
++                    a & 0xffff, (unsigned long)l, text );
++      a += l;
++    }
++    sprintf( b + n, "]}" );
++    kit_send( b ); return;
++  }
++  if( !strcmp( cmd, "break" ) ) {
++    unsigned before = g_slist_length( debugger_breakpoints );
++    if( strstr( arg, " if " ) ) {
++      char *b = kit_buf( strlen( arg ) + 16 );
++      sprintf( b, "break %s", arg );
++      debugger_command_evaluate( b );
++    } else if( sscanf( arg, "%i", (int *)&a ) == 1 ) {
++      debugger_breakpoint_add_address( DEBUGGER_BREAKPOINT_TYPE_EXECUTE, memory_source_any, 0,
++                                       a & 0xffff, 0, DEBUGGER_BREAKPOINT_LIFE_PERMANENT, NULL );
++    }
++    if( g_slist_length( debugger_breakpoints ) == before ) {
++      kit_error( "breakpoint not accepted (break ADDR [if COND])" ); return;
++    }
++    kit_breaks(); return;
++  }
++  if( !strcmp( cmd, "delete" ) ) {
++    if( arg[0] ) debugger_breakpoint_remove( strtoul( arg, NULL, 0 ) );
++    else debugger_breakpoint_remove_all();
++    if( !halted ) debugger_run();       /* mode back to inactive when none are left */
++    kit_breaks(); return;
++  }
++  if( !strcmp( cmd, "breaks" ) ) { kit_breaks(); return; }
++  if( !strcmp( cmd, "continue" ) ) {
++    if( halted ) { debugger_run(); kit_resume = 1; }
++    kit_ok(); return;
++  }
++  if( !strcmp( cmd, "step" ) ) {
++    if( !halted ) { kit_error( "not stopped (pause first)" ); return; }
++    debugger_step(); kit_resume = 1; kit_step_pending = 1; return;
++  }
++  if( !strcmp( cmd, "pause" ) ) {
++    if( halted ) { kit_regs(); return; }
++    debugger_mode = DEBUGGER_MODE_HALTED; kit_step_pending = 1; return;
++  }
++  if( halted && ( !strcmp( cmd, "wait" ) || !strcmp( cmd, "key" ) || !strcmp( cmd, "nmi" ) ||
++                  !strcmp( cmd, "reset" ) ) ) {
++    kit_error( "stopped at a breakpoint: continue first" ); return;
++  }
++  switch( kit_exec( cmd, arg ) ) {
++  case 1: kit_pending = 1; return;
++  case 0: kit_ok(); return;
++  default: kit_error( "unknown command" ); return;
++  }
++}
++
++static void
++kit_control_open( void )
++{
++  const char *path = getenv( "FUSE_CONTROL" );
++  struct sockaddr_un sa;
++  kit_control_tried = 1;
++  if( !path ) return;
++  memset( &sa, 0, sizeof( sa ) );
++  sa.sun_family = AF_UNIX;
++  if( strlen( path ) >= sizeof( sa.sun_path ) ) {
++    fprintf( stderr, "FUSE_CONTROL: path too long\n" ); return;
++  }
++  strcpy( sa.sun_path, path );
++  unlink( path );
++  kit_listen_fd = socket( AF_UNIX, SOCK_STREAM, 0 );
++  if( kit_listen_fd < 0 || bind( kit_listen_fd, (struct sockaddr *)&sa, sizeof( sa ) ) ||
++      listen( kit_listen_fd, 1 ) ) {
++    fprintf( stderr, "FUSE_CONTROL: can't listen on %s\n", path );
++    kit_listen_fd = -1; return;
++  }
++  chmod( path, 0600 );
++  fcntl( kit_listen_fd, F_SETFL, O_NONBLOCK );
++}
++
++static void
++kit_client_gone( void )
++{
++  close( kit_client_fd ); kit_client_fd = -1; kit_in_len = 0;
++  kit_pending = kit_step_pending = 0;
++  debugger_breakpoint_remove_all();   /* nobody is left to continue from one */
++  debugger_run();
++  kit_resume = 1;
++}
++
++/* accept, read, run the complete lines (one frame command at a time) */
++static void
++kit_control_poll( int halted )
++{
++  if( !kit_control_tried ) kit_control_open();
++  if( kit_listen_fd < 0 ) return;
++  if( !halted ) kit_resume = 0;        /* only means something inside kit_control_halt */
++  if( kit_client_fd < 0 ) {
++    kit_client_fd = accept( kit_listen_fd, NULL, NULL );
++    if( kit_client_fd < 0 ) return;
++    fcntl( kit_client_fd, F_SETFL, O_NONBLOCK );
++  }
++  for( ;; ) {
++    char *nl;
++    if( kit_step_pending || kit_resume || ( kit_pending && !halted ) ) return;
++    nl = memchr( kit_in, '\n', kit_in_len );
++    if( nl ) {
++      size_t n = nl - kit_in + 1;
++      *nl = 0;
++      kit_command( kit_in, halted );
++      memmove( kit_in, kit_in + n, kit_in_len - n ); kit_in_len -= n;
++      continue;
++    }
++    if( kit_in_len == sizeof( kit_in ) ) kit_in_len = 0;          /* an overlong line */
++    {
++      ssize_t r = recv( kit_client_fd, kit_in + kit_in_len, sizeof( kit_in ) - kit_in_len, 0 );
++      if( r == 0 || ( r < 0 && errno != EAGAIN && errno != EINTR ) ) { kit_client_gone(); return; }
++      if( r < 0 ) return;
++      kit_in_len += r;
++    }
++  }
++}
++
++/* called by debugger_trap(): 1 = this stop is handled here (FUSE_CONTROL is on) */
++int
++kit_control_halt( void )
++{
++  if( !kit_control_tried ) kit_control_open();
++  if( kit_listen_fd < 0 ) return 0;
++  kit_halted = 1; kit_resume = 0;
++  if( kit_step_pending ) { kit_step_pending = 0; kit_regs(); }
++  /* a frame command (wait, key...) cannot go on while stopped: answer it now; held keys are
++     released when the machine runs again */
++  if( kit_pending ) { kit_pending = 0; kit_send( "{\"ok\":true,\"stopped\":true}" ); }
++  while( !kit_resume && !fuse_exiting ) {
++    kit_control_poll( 1 );
++    ui_event();
++    if( !kit_resume ) usleep( 5000 );
++  }
++  kit_halted = 0; kit_resume = 0;
++  return 1;
++}
++
++static void
++kit_frame( void )
++{
++  int busy;
++  kit_frames++;
++  busy = kit_busy();
++  if( !busy ) kit_script_lines();
++  busy = kit_held_count || kit_wait > 0;
++  if( kit_pending && !busy ) { kit_pending = 0; kit_ok(); }
++  kit_control_poll( 0 );
 +}
 +/* --- end of kit automation --- */
 +
  static void
  spectrum_frame_event_fn( libspectrum_dword last_tstates, int type,
  			 void *user_data )
-@@ -99,6 +188,7 @@
+@@ -99,6 +511,7 @@
    ui_joystick_poll();
    timer_estimate_speed();
    debugger_add_time_events();
-+  kit_script_frame();
++  kit_frame();
    ui_event();
    ui_error_frame();
  }

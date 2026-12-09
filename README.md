@@ -39,6 +39,7 @@ make echo                              # a TCP echo server on 127.0.0.1:6800 (fo
 make shot TAP=build/samples/nettest.tap FRAMES=500
                                        # no window: run, then the screen -> build/shot.png/.scr/.txt
 make shot KEYS='type 10 PRINT 6*7\n'   # type into the Spectrum (tools/zxkeys.py)
+make mcp TAP=build/samples/nettest.tap # Fuse for an AI agent (see "Debugging with an AI agent")
 ```
 
 Your own program: `source env.sh` (PATH, ZCCCFG), then
@@ -46,6 +47,9 @@ Your own program: `source env.sh` (PATH, ZCCCFG), then
 ```sh
 zcc +zx -vn -O2 prog.c -lndos -llibsocket -llibspectranet -create-app -o prog    # -> prog.tap
 ```
+
+Add `-m` for a map file (`prog.map`, the names for the debugger); the tape stays the same.
+`make` writes `build/samples/NAME.map` for the samples.
 
 `KEYS` is a list of commands separated by `;`: `type TEXT` (`\n` = ENTER), `key K` or `key K+K`
 (keys a-z 0-9 enter space caps sym, e.g. `key caps+5`), `down K`/`up K` to hold, `wait FRAMES`, `shot FILE.png`, `scr FILE.scr`, `nmi` (the Spectranet menu),
@@ -55,6 +59,11 @@ zcc +zx -vn -O2 prog.c -lndos -llibsocket -llibspectranet -create-app -o prog   
 
 - **A script interface** (`FUSE_SCRIPT`): keys, waits, screenshots, NMI and quit, one frame at a
   time, for runs without a window.
+- **A control socket** (`FUSE_CONTROL`, a UNIX socket, owner-only, one client): the same commands
+  interactively, plus registers, memory, Fuse's disassembler, breakpoints (Fuse's own debugger,
+  with conditions), pause, step and continue, each answered with a line of JSON. A breakpoint stops
+  the Z80 there instead of opening Fuse's debugger window. When the client goes, its breakpoints are
+  removed and a stopped Spectrum runs on. The command list is at the top of the patch.
 - **The Spectranet flash from a file** (`FUSE_SPECTRANET_FLASH`): Fuse starts with the installed
   and configured firmware, and the user's `~/.fuserc` is not touched (`HOME=build/fuse-home`).
 - **Three W5100 fixes**, found with fujinet-network-zx-spectrum's tests (2026-12-08/09):
@@ -66,6 +75,49 @@ zcc +zx -vn -O2 prog.c -lndos -llibsocket -llibspectranet -create-app -o prog   
     Fuse's I/O thread had sent the data, so the last write could be lost; like a real W5100, DISCON
     now waits until the data is out (2026-12-09: fujinet-network-zx-spectrum's `make test` lost
     its final `DONE` line in 4 of 4 runs before, 14 of 14 runs passed after).
+
+## Debugging with an AI agent (MCP)
+
+`tools/zx_mcp.py` is an [MCP](https://modelcontextprotocol.io) server (stdio, Python standard
+library only) that lets an AI agent such as Claude Code drive the running Spectrum and debug a
+program in it, through Fuse's control socket (`build/fuse.sock`, the kit's Fuse patch).
+
+```sh
+make echo                                    # in another terminal, for nettest
+make mcp TAP=build/samples/nettest.tap       # Fuse in a window; MCP_HIDDEN=1: no window
+```
+
+The kit's `.mcp.json` registers the server as `zx-spectrum` for Claude Code started in this
+folder (it asks once whether to use it). Fuse has to be running (`make mcp`) before the agent uses
+the tools.
+
+| Tools | |
+|---|---|
+| `screen_text`, `screenshot`, `type_text`, `press_key`, `run_frames`, `nmi`, `reset`, `quit` | the Spectrum as a user sees it (`nmi`: the Spectranet menu) |
+| `registers`, `read_memory`, `write_memory`, `disassemble` | addresses as `0x8000`, `$8000`, `32768` or a map name |
+| `breakpoint`, `wait_for_stop`, `continue`, `pause`, `step` | execute breakpoints, with conditions in Fuse's syntax (`A==1`) |
+| `load_map`, `status` | names from z88dk's map (`build/samples/NAME.map`) |
+
+A z88dk program sits where it was linked, so the map's addresses are the real ones. The map also
+names the Spectranet's ROM entry points (`SOCKET`, `CONNECT`, `SEND`, `RECV`, ... from 3E00h):
+a breakpoint there catches every socket call, whichever library makes it.
+
+A session that stops nettest in `main` and at the Spectranet's `CONNECT` (tested 2026-12-09 on
+Debian 13, with and without a window):
+
+| Tool call | Answer |
+|---|---|
+| `load_map` map_path=`build/samples/nettest.map` | 1177 symbols |
+| `breakpoint` add `main`, add `CONNECT` | 83E7 `_main`, 3E0F `CONNECT` |
+| `press_key` `t`, `caps+sym`, `l`, `type_text` `32768\n` | `RANDOMIZE USR 32768` (K mode, then extended mode for USR): nettest starts again |
+| `wait_for_stop` | at `_main` |
+| `continue`, `wait_for_stop` | at `CONNECT`; DE = 8F36 |
+| `read_memory` addr=`0x8F36` | `7f 00 00 01`: 127.0.0.1, the echo server |
+| `disassemble`, `step` count=2 | the Spectranet's jump table (`JP 05A5`), then into its ROM |
+| `breakpoint` clear, `continue`, `run_frames` 150, `screenshot` | nettest's PASS |
+
+A frame command (`press_key`, `run_frames`) that a breakpoint interrupts answers at once with
+`stopped`; a held key is released when the Spectrum runs again.
 
 ## Notes on z88dk 2.5
 
