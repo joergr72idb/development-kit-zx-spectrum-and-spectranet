@@ -5,12 +5,16 @@ emulated Spectrum with a Spectranet to run them on, all on Linux.
 
 ![NETTEST in Fuse: a TCP connection from the Spectrum to an echo server](docs/screenshot.png)
 
+**Vibe coded:** this kit - the setup script, Makefile, tools, samples and docs - was generated with
+[Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, from prompts; every commit
+carries a `Co-Authored-By: Claude` line. The tools it builds are other people's work (see below).
+
 | Part | What it is |
 |---|---|
 | [z88dk](https://github.com/z88dk/z88dk) 2.5 | C compiler (sccz80, classic library), assembler and linker for the Z80; `+zx` makes `.tap` tapes |
 | [Spectranet](https://github.com/spectrumero/spectranet) libraries | `libsocket` (BSD-style sockets: `socket`, `connect`, `recv`, `poll_fd`, ...) and `libspectranet` for z88dk |
 | [Fuse](https://fuse-emulator.sourceforge.net/) 1.6.0 + libspectrum 1.5.0 | the emulator, with the Spectranet (W5100) emulated on the host's sockets; patched by the kit (below) |
-| Spectranet firmware v2.0 | the board's ROM, installed and configured into an emulated flash image by `tools/spectranet-flash.sh` |
+| [Spectranet firmware](https://github.com/spectrumero/spectranet/releases/tag/v2.0) v2.0 | the board's ROM, installed and configured into an emulated flash image by `tools/spectranet-flash.sh` |
 
 There is no FujiNet for the Spectrum. For programs written against fujinet-lib's network calls
 (`network_open`, `network_read`, ...) there is the separate layer **fujinet-network-zx-spectrum**, which
@@ -133,3 +137,27 @@ A frame command (`press_key`, `run_frames`) that a breakpoint interrupts answers
 - **48K only** in the scripts (`--machine 48`); the 128 models are not set up.
 - **The Spectranet's own BASIC extensions and TNFS** are in the firmware but not used by the kit.
 - Linux only (tested on Debian/Ubuntu with Fuse's GTK 3 interface).
+
+## Built on the work of others
+
+This kit is only glue: a setup script that downloads and builds other people's software at fixed
+versions, plus a Makefile and settings that wire it together; the additions are the scripts, the
+MCP server and the Fuse patch. **A warm thank you to all their maintainers and contributors!**
+
+- [z88dk](https://github.com/z88dk/z88dk) - the Z80 C compiler, assembler and libraries (Clarified
+  Artistic License)
+- [Spectranet](https://github.com/spectrumero/spectranet) by Dylan Smith - the network board, its
+  firmware and its C libraries (MIT)
+- [Fuse](https://fuse-emulator.sourceforge.net/) and libspectrum by Philip Kendall and the Fuse team -
+  the emulator, with the Spectranet emulated (GPL-2.0)
+- the Spectrum ROMs come with Fuse; Amstrad allows them to be distributed with emulators
+
+**Underneath:** Debian/Ubuntu packages, [GTK](https://www.gtk.org/), [SDL](https://github.com/libsdl-org/SDL),
+[libpng](http://www.libpng.org/), [zlib](https://zlib.net/), [GNU Bison](https://www.gnu.org/software/bison/),
+[Flex](https://github.com/westes/flex) and [Perl](https://www.perl.org/).
+
+## Licence
+
+The kit's own files (scripts, samples, Makefile, MCP server): MIT, see [LICENSE](LICENSE). Each part
+it builds keeps its own licence. `tools/fuse-kit.patch` changes Fuse and is under Fuse's licence
+(GPL-2.0).
