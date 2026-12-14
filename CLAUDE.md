@@ -24,3 +24,11 @@ Toolchain only - real programs live in their own project folders and point to th
   RECV 3E15). zx_mcp prefers real names over `__` section markers at the same address.
 - 48K BASIC is keyword-based: `RANDOMIZE USR 32768` = keys t, caps+sym, l, then `32768\n`
   (nettest's main is reached via CRT_ORG_CODE 8000h). scr2txt reads only the ROM font.
+
+## Reference library (local, never in git)
+
+- Before stating registers, addresses, timings or ROM/BIOS/OS calls, search the private reference
+  library first: `cd ../reference && _tools/find.sh PATTERN` (no Spectrum books yet: it searches all folders). Name the source with book
+  and PDF page (e.g. "Programmierlexikon für den Atari ST p.90"). The text is OCR: check hex values
+  and tables on the PDF page itself. If the library is missing (another computer) or has nothing,
+  say so instead of guessing.
