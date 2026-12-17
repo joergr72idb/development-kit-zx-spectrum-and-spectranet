@@ -5,6 +5,7 @@
 #   make                                     the samples: build/samples/hello.tap, nettest.tap
 #   make run                                 Fuse in a window, 48K + Spectranet, hello.tap loaded
 #   make run TAP=/path/to/program.tap        another tape
+#   PROGRAM=/path/to/program.tap             the same as TAP=, for run, shot and mcp - the name every kit understands
 #   make shot TAP=build/samples/nettest.tap  no window: FRAMES frames (400) after loading, then
 #            KEYS='type 10 PRINT 6*7\n'      KEYS (tools/zxkeys.py), screen -> build/shot.png/.txt
 #   make echo                                a TCP echo server on 127.0.0.1:6800 for nettest
@@ -20,6 +21,13 @@ export ZCCCFG := $(Z88DK)/lib/config/
 ZCC     := zcc +zx -vn -O2
 NETLIBS := -lndos -llibsocket -llibspectranet
 TAP     ?= build/samples/hello.tap
+# PROGRAM=tape: the tape under the name all kits share (TAP= still works and wins)
+PROGRAM ?=
+ifneq ($(PROGRAM),)
+ifeq ($(origin TAP),file)
+TAP     := $(PROGRAM)
+endif
+endif
 KEYS    ?=
 FRAMES  ?= 400
 SAMPLES := hello nettest

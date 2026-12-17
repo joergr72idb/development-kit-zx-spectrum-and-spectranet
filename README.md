@@ -44,7 +44,11 @@ make shot TAP=build/samples/nettest.tap FRAMES=500
                                        # no window: run, then the screen -> build/shot.png/.scr/.txt
 make shot KEYS='type 10 PRINT 6*7\n'   # type into the Spectrum (tools/zxkeys.py)
 make mcp TAP=build/samples/nettest.tap # Fuse for an AI agent (see "Debugging with an AI agent")
+make shot PROGRAM=/path/to/program.tap # PROGRAM= = TAP=, the name all kits share
 ```
+
+`PROGRAM=file` names the program for `run`, `shot` and `mcp` the same way in every kit, for scripts
+and tools that drive several kits; here it is the same as `TAP=` (if both are given, `TAP=` wins). Use an absolute path when the program is not in the kit folder (`make -C` changes into the kit first).
 
 Your own program: `source env.sh` (PATH, ZCCCFG), then
 
