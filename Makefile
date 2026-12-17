@@ -3,6 +3,7 @@
 #
 #   tools/setup-linux.sh                     builds the tools into opt/ (once)
 #   make                                     the samples: build/samples/hello.tap, nettest.tap
+#   SHOT_MS=ms        how long make shot runs, in milliseconds (the unit every kit understands)
 #   make check        is the kit ready? tools, ROMs, system programs: ok / MISSING + the fix
 #   make run                                 Fuse in a window, 48K + Spectranet, hello.tap loaded
 #   make run TAP=/path/to/program.tap        another tape
@@ -31,6 +32,17 @@ endif
 endif
 KEYS    ?=
 FRAMES  ?= 400
+# SHOT_MS=ms: how long make shot runs, in milliseconds - the unit all kits share; here
+# 50 frames per second, counted after the tape has loaded (FRAMES= still works and wins)
+SHOT_MS ?=
+ifneq ($(SHOT_MS),)
+ifneq ($(shell printf '%s' '$(SHOT_MS)' | grep -x '[0-9][0-9]*'),$(SHOT_MS))
+$(error SHOT_MS=$(SHOT_MS): a number of milliseconds, e.g. SHOT_MS=5000)
+endif
+ifeq ($(origin FRAMES),file)
+FRAMES := $(shell echo $$(( ($(SHOT_MS) * 50 + 500) / 1000 )))
+endif
+endif
 SAMPLES := hello nettest
 
 .PHONY: all run shot echo mcp clean check
