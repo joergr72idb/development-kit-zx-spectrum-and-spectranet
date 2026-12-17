@@ -3,6 +3,7 @@
 #
 #   tools/setup-linux.sh                     builds the tools into opt/ (once)
 #   make                                     the samples: build/samples/hello.tap, nettest.tap
+#   make check        is the kit ready? tools, ROMs, system programs: ok / MISSING + the fix
 #   make run                                 Fuse in a window, 48K + Spectranet, hello.tap loaded
 #   make run TAP=/path/to/program.tap        another tape
 #   PROGRAM=/path/to/program.tap             the same as TAP=, for run, shot and mcp - the name every kit understands
@@ -32,7 +33,7 @@ KEYS    ?=
 FRAMES  ?= 400
 SAMPLES := hello nettest
 
-.PHONY: all run shot echo mcp clean
+.PHONY: all run shot echo mcp clean check
 
 all: $(SAMPLES:%=build/samples/%.tap)
 
@@ -52,6 +53,21 @@ mcp: $(if $(filter build/samples/%,$(TAP)),$(TAP))
 
 echo:
 	python3 tools/echo.py 6800
+
+# make check: is the kit ready? Every tool, ROM and system program the targets need: ok, MISSING
+# (with the command that fixes it) or optional; it fails (make exits non-zero) when something required is missing
+check:
+	@ok=1; \
+	need() { if [ -n "$$1" ] && [ -e "$$1" ]; then printf 'ok        %s\n' "$$2"; else printf 'MISSING   %s - %s\n' "$$2" "$$3"; ok=0; fi; }; \
+	cmd()  { if command -v "$$1" >/dev/null 2>&1; then printf 'ok        %s\n' "$$1"; else printf 'MISSING   %s - %s\n' "$$1" "$$2"; ok=0; fi; }; \
+	may()  { if [ -e "$$1" ]; then printf 'ok        %s\n' "$$2"; else printf 'optional  %s - %s\n' "$$2" "$$3"; fi; }; \
+	need '$(Z88DK)/bin/zcc' 'z88dk' 'rm -rf opt/z88dk && tools/setup-linux.sh'; \
+	need '$(Z88DK)/lib/clibs/libspectranet.lib' 'Spectranet C libraries' 'rm -rf opt/z88dk && tools/setup-linux.sh'; \
+	need '$(CURDIR)/opt/fuse/bin/fuse' 'Fuse (window)' 'rm -rf opt/fuse && tools/setup-linux.sh'; \
+	need '$(CURDIR)/opt/fuse-null/bin/fuse' 'Fuse (no window)' 'rm -rf opt/fuse-null && tools/setup-linux.sh'; \
+	need '$(CURDIR)/opt/spectranet/flash.bin' 'Spectranet firmware' 'rm -rf opt/spectranet && tools/setup-linux.sh'; \
+	cmd 'python3' 'sudo apt install python3'; \
+	if [ $$ok = 1 ]; then echo "the kit is ready"; else echo "the kit is NOT ready: see MISSING above"; exit 1; fi
 
 clean:
 	rm -rf build/samples build/shot.*

@@ -50,6 +50,10 @@ make shot PROGRAM=/path/to/program.tap # PROGRAM= = TAP=, the name all kits shar
 `PROGRAM=file` names the program for `run`, `shot` and `mcp` the same way in every kit, for scripts
 and tools that drive several kits; here it is the same as `TAP=` (if both are given, `TAP=` wins). Use an absolute path when the program is not in the kit folder (`make -C` changes into the kit first).
 
+`make check` tells whether the kit is ready: every tool, ROM and system program the targets need,
+as `ok`, `MISSING` (with the command that fixes it) or `optional`. It fails (make exits non-zero) when
+something required is missing, so scripts and tools can test a kit before they use it.
+
 Your own program: `source env.sh` (PATH, ZCCCFG), then
 
 ```sh
