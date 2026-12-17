@@ -22,6 +22,8 @@ Toolchain only - real programs live in their own project folders and point to th
 - `make` builds the samples with `-m` (build/samples/NAME.map); the tape is byte-identical. The
   map also has the Spectranet ROM entry points as constants (SOCKET 3E00, CONNECT 3E0F, SEND 3E12,
   RECV 3E15). zx_mcp prefers real names over `__` section markers at the same address.
+- Key script core (2026-12-17, same in all 8 kits): tools/zxkeys.py maps `wait Nms` (x50/1000 frames), key names
+  (ESC = caps+space BREAK, cursor = caps+7/6/5/8) and `joy` (cursor joystick 5 6 7 8, fire 0) to Fuse script lines.
 - 48K BASIC is keyword-based: `RANDOMIZE USR 32768` = keys t, caps+sym, l, then `32768\n`
   (nettest's main is reached via CRT_ORG_CODE 8000h). scr2txt reads only the ROM font.
 

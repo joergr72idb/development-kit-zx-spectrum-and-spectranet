@@ -69,7 +69,9 @@ Add `-m` for a map file (`prog.map`, the names for the debugger); the tape stays
 
 `KEYS` is a list of commands separated by `;`: `type TEXT` (`\n` = ENTER), `key K` or `key K+K`
 (keys a-z 0-9 enter space caps sym, e.g. `key caps+5`), `down K`/`up K` to hold, `wait FRAMES`, `shot FILE.png`, `scr FILE.scr`, `nmi` (the Spectranet menu),
-`reset`. `tools/zx.sh` is the script behind `run` and `shot`.
+`reset`. The key script core every kit understands works too: `wait Nms` (milliseconds; a bare
+`wait N` stays frames), `key NAME` (RETURN ENTER SPACE, ESC = BREAK, UP DOWN LEFT RIGHT = the cursor
+keys CAPS SHIFT + 7 6 5 8), `joy DIR` (a cursor joystick: keys 5 6 7 8, fire 0). `tools/zx.sh` is the script behind `run` and `shot`.
 
 ## The Fuse patch (`tools/fuse-kit.patch`)
 
