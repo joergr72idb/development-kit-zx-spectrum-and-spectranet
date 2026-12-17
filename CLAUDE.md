@@ -25,7 +25,12 @@ Toolchain only - real programs live in their own project folders and point to th
 - Key script core (2026-12-17, same in all 8 kits): tools/zxkeys.py maps `wait Nms` (x50/1000 frames), key names
   (ESC = caps+space BREAK, cursor = caps+7/6/5/8) and `joy` (cursor joystick 5 6 7 8, fire 0) to Fuse script lines.
 - 48K BASIC is keyword-based: `RANDOMIZE USR 32768` = keys t, caps+sym, l, then `32768\n`
-  (nettest's main is reached via CRT_ORG_CODE 8000h). scr2txt reads only the ROM font.
+  (nettest's main is reached via CRT_ORG_CODE 8000h).
+- shot.txt (2026-12-17): zx.sh also writes build/shot.sna (the patch's `snap`); scr2txt.py --sna adds the font CHARS
+  (23606, address - 256) points to, then a 6-pixel pass at any x for 40-42 column text (ROM glyphs squeezed: columns
+  3+4 merged, first or last dropped) on rows the 8-pixel pass could not read. Unmatched = `#` (was `?`). Tested:
+  Quest's ZX status lines (6-pixel font from the ROM's) read in full; ROM-font BASIC unchanged; z88dk's 4-pixel font
+  (the hello sample's first lines) stays `#`.
 - `retrokit.json` (2026-12-17) describes the kit for tools that drive several kits (format 0.1, see README):
   keep it in step when targets, variables, ports, outputs, key commands or the MCP server change.
 

@@ -25,13 +25,14 @@ run)
     ;;
 shot)
     out=$KIT/build
-    rm -f "$out/shot.png" "$out/shot.scr" "$out/shot.txt"
-    python3 -I "$KIT/tools/zxkeys.py" "wait $frames; $keys; shot $out/shot.png; scr $out/shot.scr; quit" \
+    rm -f "$out/shot.png" "$out/shot.scr" "$out/shot.sna" "$out/shot.txt"
+    python3 -I "$KIT/tools/zxkeys.py" "wait $frames; $keys; shot $out/shot.png; scr $out/shot.scr; snap $out/shot.sna; quit" \
         > "$out/shot-script.txt"
     FUSE_SCRIPT=$out/shot-script.txt timeout $(( frames / 50 + 120 )) \
         "$KIT/opt/fuse-null/bin/fuse" "${opts[@]}" --no-sound > "$out/shot.log" 2>&1 || true
     [ -s "$out/shot.scr" ] || { echo "no screenshot: see $out/shot.log"; exit 1; }
-    python3 -I "$KIT/tools/scr2txt.py" "$out/shot.scr" "$KIT/opt/fuse/share/fuse/48.rom" > "$out/shot.txt"
+    python3 -I "$KIT/tools/scr2txt.py" "$out/shot.scr" "$KIT/opt/fuse/share/fuse/48.rom" \
+        $( [ -s "$out/shot.sna" ] && echo --sna "$out/shot.sna" ) > "$out/shot.txt"
     echo "build/shot.png, build/shot.txt:"
     sed -e '/^$/d' "$out/shot.txt"
     ;;
