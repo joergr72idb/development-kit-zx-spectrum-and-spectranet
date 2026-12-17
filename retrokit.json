@@ -1,0 +1,50 @@
+{
+  "retrokit": "0.1",
+  "kit": "development-kit-zx-spectrum-and-spectranet",
+  "machine": "zx-spectrum",
+  "name": "ZX Spectrum 48K",
+  "cpu": "Z80",
+  "screen": { "columns": 32, "rows": 24 },
+  "languages": [
+    { "id": "c", "tool": "z88dk (zcc +zx, sccz80, classic library); source env.sh for PATH and ZCCCFG" }
+  ],
+  "network": {
+    "hardware": "spectranet",
+    "emulated_by": "Fuse's Spectranet emulation (W5100 fixes in the kit patch)",
+    "library": { "lib": "-lndos -llibsocket -llibspectranet", "where": "opt/z88dk (built with z88dk)", "firmware": "opt/spectranet/flash.bin" }
+  },
+  "emulator": "Fuse 1.6.0 (gtk + null UI, kit patch: control socket, script player)",
+  "roms": [],
+  "setup": {
+    "linux": "tools/setup-linux.sh",
+    "macos": null,
+    "parts": [], "parts_note": "no part names: delete a folder of opt/ and run the setup again"
+  },
+  "program": {
+    "formats": ["tap"],
+    "give_as": { "variable": "PROGRAM", "value": "{file}", "old_variable": "TAP",
+                 "note": "the tape loads by itself" }
+  },
+  "commands": {
+    "check": "make check",
+    "build": "make",
+    "run":   "make run PROGRAM={file}",
+    "shot":  "make shot PROGRAM={file} SHOT_MS={ms} KEYS={keys}",
+    "mcp":   "make mcp PROGRAM={file}",
+    "stop":  null
+  },
+  "shot": {
+    "outputs": ["build/shot.png", "build/shot.scr", "build/shot.txt"],
+    "shot_ms": { "variable": "SHOT_MS", "becomes": "FRAMES = ms x 50 / 1000" },
+    "fps": 50,
+    "frames_mean": "emulated frames AFTER the tape has loaded (default 400), then KEYS",
+    "keys": ["wait N", "type TEXT", "enter", "key NAME / key K+K", "joy DIR", "down K", "up K", "shot F", "nmi", "reset"],
+    "key_core": {"wait": "wait Nms", "bare_wait": "frames", "joy": "cursor joystick: 5 6 7 8, fire 0; ESC = BREAK"},
+    "needs": [],
+    "after": null
+  },
+  "mcp": { "name": "zx-spectrum", "transport": "stdio", "command": "python3 tools/zx_mcp.py", "started_by": "make mcp" },
+  "ports": {
+    "echo_6800": { "default": 6800, "proto": "tcp", "what": "make echo: test server for nettest" }
+  }
+}

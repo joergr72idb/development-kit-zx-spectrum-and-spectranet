@@ -26,6 +26,8 @@ Toolchain only - real programs live in their own project folders and point to th
   (ESC = caps+space BREAK, cursor = caps+7/6/5/8) and `joy` (cursor joystick 5 6 7 8, fire 0) to Fuse script lines.
 - 48K BASIC is keyword-based: `RANDOMIZE USR 32768` = keys t, caps+sym, l, then `32768\n`
   (nettest's main is reached via CRT_ORG_CODE 8000h). scr2txt reads only the ROM font.
+- `retrokit.json` (2026-12-17) describes the kit for tools that drive several kits (format 0.1, see README):
+  keep it in step when targets, variables, ports, outputs, key commands or the MCP server change.
 
 ## Reference library (local, never in git)
 
