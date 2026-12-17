@@ -34,7 +34,7 @@
     "stop":  null
   },
   "shot": {
-    "outputs": ["build/shot.png", "build/shot.scr", "build/shot.txt"],
+    "outputs": ["build/shot.png", "build/shot.scr", "build/shot.sna", "build/shot.txt"],
     "shot_ms": { "variable": "SHOT_MS", "becomes": "FRAMES = ms x 50 / 1000" },
     "fps": 50,
     "frames_mean": "emulated frames AFTER the tape has loaded (default 400), then KEYS",
