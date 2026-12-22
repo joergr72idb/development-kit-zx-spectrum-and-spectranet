@@ -14,6 +14,12 @@
     "library": { "lib": "-lndos -llibsocket -llibspectranet", "where": "opt/z88dk (built with z88dk)", "firmware": "opt/spectranet/flash.bin" }
   },
   "emulator": "Fuse 1.6.0 (gtk + null UI, kit patch: control socket, script player)",
+  "vendor": "Sinclair",
+  "credits": [
+    {"name": "z88dk", "by": "the z88dk team", "role": "the Z80 C compiler, assembler and libraries", "url": "https://github.com/z88dk/z88dk"},
+    {"name": "Spectranet", "by": "Dylan Smith", "role": "the network board, its firmware and C libraries", "url": "https://github.com/spectrumero/spectranet"},
+    {"name": "Fuse and libspectrum", "by": "Philip Kendall and the Fuse team", "role": "the emulator, with the Spectranet emulated", "url": "https://fuse-emulator.sourceforge.net/"}
+  ],
   "roms": [],
   "setup": {
     "linux": "tools/setup-linux.sh",
