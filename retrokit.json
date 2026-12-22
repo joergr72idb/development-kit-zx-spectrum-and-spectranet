@@ -38,8 +38,11 @@
     "run":   "make run PROGRAM={file}",
     "shot":  "make shot PROGRAM={file} SHOT_MS={ms} KEYS={keys}",
     "mcp":   "make mcp PROGRAM={file}",
-    "stop":  null
+    "stop":  null,
+    "disk":  "make disk PROGRAM={file} IMAGE={image}"
   },
+  "disk": { "format": "tap", "extension": ".tap", "boots": true,
+           "note": "the tape file itself, copied: a 48K has no disk format; tape, divMMC and Spectranet TNFS all take it" },
   "shot": {
     "outputs": ["build/shot.png", "build/shot.scr", "build/shot.sna", "build/shot.txt"],
     "shot_ms": { "variable": "SHOT_MS", "becomes": "FRAMES = ms x 50 / 1000" },

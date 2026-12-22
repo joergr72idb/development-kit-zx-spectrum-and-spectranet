@@ -10,6 +10,8 @@
 #   PROGRAM=/path/to/program.tap             the same as TAP=, for run, shot and mcp - the name every kit understands
 #   make shot TAP=build/samples/nettest.tap  no window: FRAMES frames (400) after loading, then
 #            KEYS='type 10 PRINT 6*7\n'      KEYS (tools/zxkeys.py), screen -> build/shot.png/.txt
+#   make disk PROGRAM=/path/program.tap      the image for a real Spectrum: IMAGE=path (default: beside the
+#                                            program, .tap); the .tap is that image already, so it is copied
 #   make echo                                a TCP echo server on 127.0.0.1:6800 for nettest
 #   make mcp [TAP=...]  Fuse for an AI agent (tools/zx_mcp.py, .mcp.json): keys, screen, memory, breakpoints. MCP_HIDDEN=1: no window
 #
@@ -45,7 +47,7 @@ endif
 endif
 SAMPLES := hello nettest
 
-.PHONY: all run shot echo mcp clean check
+.PHONY: all run shot echo mcp clean check disk
 
 all: $(SAMPLES:%=build/samples/%.tap)
 
@@ -83,3 +85,14 @@ check:
 
 clean:
 	rm -rf build/samples build/shot.*
+
+# make disk: for the 48K the loadable image IS the tape file - a real tape (played from a phone or
+# a TZXduino), a divMMC/esxDOS card, or the Spectranet's TNFS all take the .tap as it is. So disk
+# only copies it, to give every kit the same target; there is no disk format on a 48K.
+IMAGE   ?= $(basename $(PROGRAM)).tap
+disk:
+	@[ -f '$(PROGRAM)' ] || { echo "make disk: PROGRAM=file is missing or does not exist"; exit 2; }
+	@[ '$(suffix $(PROGRAM))' = .tap ] || { echo "make disk: the Spectrum's image is the .tap (zcc ... -create-app)"; exit 2; }
+	@mkdir -p '$(dir $(IMAGE))'
+	@[ '$(abspath $(PROGRAM))' = '$(abspath $(IMAGE))' ] || cp '$(PROGRAM)' '$(IMAGE)'
+	@echo "disk image: $(IMAGE) (the tape file itself)"

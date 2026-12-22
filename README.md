@@ -157,6 +157,15 @@ A frame command (`press_key`, `run_frames`) that a breakpoint interrupts answers
 - **The Spectranet's own BASIC extensions and TNFS** are in the firmware but not used by the kit.
 - Linux only (tested on Debian/Ubuntu with Fuse's GTK 3 interface).
 
+## Disk images: `make disk`
+
+```sh
+make disk PROGRAM=/path/to/game.tap                # -> /path/to/game.tap     # IMAGE=path: somewhere else
+```
+
+On a 48K the loadable image is the tape file itself: a real tape (played from a phone), a divMMC card or the Spectranet's TNFS all take the `.tap` as it is. So `make disk` only copies it, to give every kit the same target.
+The Retro Workbench runs it after every good build when the project file says `"disk": true`.
+
 ## The kit for tools: `retrokit.json`
 
 `retrokit.json` describes this kit for scripts and tools that drive several kits the same way
