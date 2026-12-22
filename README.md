@@ -157,6 +157,31 @@ A frame command (`press_key`, `run_frames`) that a breakpoint interrupts answers
 - **The Spectranet's own BASIC extensions and TNFS** are in the firmware but not used by the kit.
 - Linux only (tested on Debian/Ubuntu with Fuse's GTK 3 interface).
 
+## A new project: `make new`
+
+```sh
+make new DIR=../my-game              # NAME=mygame for the program (default: the folder's name)
+cd ../my-game/platforms/zx-spectrum && make run
+```
+
+writes a small C project that builds, runs and shoots at once:
+
+- `my-game/core/` - the program (`main.c`: says hello, counts keys until RETURN) and
+  `retro_platform.h`, the calls it may use: `rp_init`, `rp_clear`, `rp_print`, `rp_key`,
+  `rp_wait_key`, `rp_exit`. The rules for portable C on all the kits' compilers are in that file.
+- `my-game/platforms/zx-spectrum/` - this machine's layer (`platform.c`, `platform.h`) and a `Makefile` with
+  `make`, `make run`, `make shot`, `make disk`, `make clean` and `make program` (prints the program's path).
+
+`core/` is the same in every kit with `make new`. Run `make new DIR=../my-game` in another kit (e.g.
+`development-kit-ql-and-fujinet`) and `platforms/ql/` joins the project around the same core; files
+already in `core/` are kept. The project's Makefiles find the kit in `my-game/devkits/` or next to
+the project folder; from anywhere else: `make DEV=/path/to/this/kit`.
+
+Text goes through the ROM's print routine (32 columns, the ROM font, so that `make shot`'s
+`shot.txt` reads it): the Makefile points z88dk's console at it. Keys come from the ROM's keyboard
+routine: the cursor keys are CAPS SHIFT + 5-8, DELETE is CAPS SHIFT + 0, and EDIT (CAPS SHIFT + 1)
+stands in for ESC (BREAK reaches a program as a plain space).
+
 ## Disk images: `make disk`
 
 ```sh

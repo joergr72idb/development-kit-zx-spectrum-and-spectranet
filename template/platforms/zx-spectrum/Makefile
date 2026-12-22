@@ -1,0 +1,60 @@
+# @NAME@ - ZX Spectrum 48K (z88dk), made with `make new` of development-kit-zx-spectrum-and-spectranet.
+#
+#   make           @NAME@.tap: the C files in ../../core/ together with platform.c
+#   make run       the kit's Fuse with the tape (LOAD "")
+#   make shot      a run without a window in the kit: build/shot.png + build/shot.txt
+#                  (SHOT_MS=6000 after the tape has loaded, KEYS='wait 2000ms; type AB; key ENTER')
+#   make disk      the same: for the 48K the tape file is the image (the kit's make disk copies it)
+#   make program   prints the program's path (for tools)
+#   make clean
+#
+# The kit is looked for in ../../devkits/ and next to the project folder; or make DEV=/path/to/kit.
+
+KIT     := development-kit-zx-spectrum-and-spectranet
+NAME    := @NAME@
+TOP     := $(abspath ../..)
+DEV     ?= $(firstword $(wildcard $(TOP)/devkits/$(KIT) $(abspath $(TOP)/../$(KIT))))
+ifeq ($(DEV),)
+$(error the ZX Spectrum kit $(KIT) is neither in $(TOP)/devkits/ nor next to $(TOP): make DEV=/path/to/kit)
+endif
+export PATH := $(DEV)/opt/z88dk/bin:$(PATH)
+export ZCCCFG := $(DEV)/opt/z88dk/lib/config/
+SHOT_MS ?= 6000
+KEYS    ?=
+
+ZCC     := zcc +zx -vn -O2 -I$(CURDIR) -I$(abspath ../../core)
+# text through the ROM's print routine (32 columns, the ROM font), see platform.c
+ROMTEXT := -pragma-redirect:fputc_cons=fputc_cons_rom_rst
+CORE    := $(wildcard ../../core/*.c)
+HDRS    := $(wildcard ../../core/*.h) platform.h
+OBJS    := $(patsubst ../../core/%.c,build/core_%.o,$(CORE)) build/platform.o
+PROG    := $(NAME).tap
+
+.PHONY: all run shot disk program clean
+all: $(PROG)
+
+build:
+	mkdir -p $@
+build/core_%.o: ../../core/%.c $(HDRS) | build
+	$(ZCC) -c -o $@ $<
+build/platform.o: platform.c $(HDRS) | build
+	$(ZCC) -c -o $@ $<
+
+$(PROG): $(OBJS)
+	cd build && $(ZCC) $(notdir $(OBJS)) -lndos $(ROMTEXT) -create-app -o $(NAME) -m
+	cp build/$(NAME).tap $@
+
+run: $(PROG)
+	$(MAKE) -C $(DEV) run PROGRAM=$(CURDIR)/$(PROG)
+
+shot: $(PROG)
+	$(MAKE) -C $(DEV) shot PROGRAM=$(CURDIR)/$(PROG) SHOT_MS=$(SHOT_MS) KEYS='$(KEYS)'
+	mkdir -p build && cp $(DEV)/build/shot.png $(DEV)/build/shot.txt build/
+
+disk: $(PROG)
+
+program:
+	@echo $(CURDIR)/$(PROG)
+
+clean:
+	rm -rf build $(PROG)
