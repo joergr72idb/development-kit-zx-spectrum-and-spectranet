@@ -83,9 +83,12 @@ git -C "$SRC/spectranet" checkout -q "$SPECTRANET_REV"
 if [ ! -f "$OPT/z88dk/lib/clibs/libsocket.lib" ]; then
     echo "build the Spectranet libraries"
     # only the socket library and libspectranet: libhttp does not compile with z88dk 2.5 (its //
-    # comments), libspdos is not needed
+    # comments), libspdos is not needed. ASSEMBLER: Spectranet's make.inc calls z88dk's assembler by
+    # its old name z80asm - missing in some z88dk builds, and /usr/bin/z80asm (Debian package z80asm)
+    # is a different assembler; z88dk-z80asm is always there.
     (cd "$SRC/spectranet/z88dk" &&
-        for d in libspectranet socklib; do make -C $d && make -C $d install || exit 1; done) \
+        for d in libspectranet socklib; do
+            make -C $d ASSEMBLER=z88dk-z80asm && make -C $d install || exit 1; done) \
         > "$LOGS/spectranet-libs.log" 2>&1
 fi
 fetch "https://github.com/spectrumero/spectranet/releases/download/$SPECTRANET_FW/installer.tap" spectranet-installer-$SPECTRANET_FW.tap
