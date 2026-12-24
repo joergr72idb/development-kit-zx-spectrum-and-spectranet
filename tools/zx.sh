@@ -32,7 +32,9 @@ shot)
         "$KIT/opt/fuse-null/bin/fuse" "${opts[@]}" --no-sound > "$out/shot.log" 2>&1 || true
     [ -s "$out/shot.scr" ] || { echo "no screenshot: see $out/shot.log"; exit 1; }
     python3 -I "$KIT/tools/scr2txt.py" "$out/shot.scr" "$KIT/opt/fuse/share/fuse/48.rom" \
-        $( [ -s "$out/shot.sna" ] && echo --sna "$out/shot.sna" ) > "$out/shot.txt"
+        $( [ -s "$out/shot.sna" ] && echo --sna "$out/shot.sna" ) \
+        $( f=$KIT/opt/z88dk/libsrc/font/font_4x8/font_4x8_default.bin; [ -s "$f" ] && echo --font4 "$f" ) \
+        > "$out/shot.txt"
     echo "build/shot.png, build/shot.txt:"
     sed -e '/^$/d' "$out/shot.txt"
     ;;

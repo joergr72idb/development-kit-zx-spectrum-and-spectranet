@@ -29,8 +29,10 @@ Toolchain only - real programs live in their own project folders and point to th
 - shot.txt (2026-12-17): zx.sh also writes build/shot.sna (the patch's `snap`); scr2txt.py --sna adds the font CHARS
   (23606, address - 256) points to, then a 6-pixel pass at any x for 40-42 column text (ROM glyphs squeezed: columns
   3+4 merged, first or last dropped) on rows the 8-pixel pass could not read. Unmatched = `#` (was `?`). Tested:
-  Quest's ZX status lines (6-pixel font from the ROM's) read in full; ROM-font BASIC unchanged; z88dk's 4-pixel font
-  (the hello sample's first lines) stays `#`.
+  Quest's ZX status lines (6-pixel font from the ROM's) read in full; ROM-font BASIC unchanged. 2026-12-24: z88dk's
+  64-column console font (the hello sample's lines) reads too: zx.sh passes `--font4` with
+  opt/z88dk/libsrc/font/font_4x8/font_4x8_default.bin (glyph in the low 4 bits), matched on the 64-column grid on
+  rows the 8-pixel pass could not read; the other font_4x8 files do not match the hello screen.
 - `retrokit.json` (2026-12-17) describes the kit for tools that drive several kits (format 0.1, see README):
   keep it in step when targets, variables, ports, outputs, key commands or the MCP server change.
 - `make new` (2026-12-22): `template/core/` is a copy of the Retro Workbench's `template/core/` (its `tools/sync-template.sh` writes it, its unit test checks it): change it there, not here. `template/platforms/*/` is this kit's own.
