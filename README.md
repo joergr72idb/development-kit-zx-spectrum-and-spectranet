@@ -6,7 +6,7 @@
 > fine - thanks for stopping by!
 
 C programs for the **ZX Spectrum 48K** that use the network through a **Spectranet** board, and an
-emulated Spectrum with a Spectranet to run them on, all on Linux.
+emulated Spectrum with a Spectranet to run them on, on Linux or macOS.
 
 ![NETTEST in Fuse: a TCP connection from the Spectrum to an echo server](docs/screenshot.png)
 
@@ -37,6 +37,17 @@ headers for Fuse). Then it builds everything from source at pinned versions into
 in `src/`, logs in `build/logs/`), downloads the Spectranet firmware installer, installs it in Fuse
 and configures the network (IP, netmask, gateway, DNS from the host's default route; `ZX_IP`,
 `ZX_GW`, `ZX_DNS` override them). Fuse has no DHCP for the Spectranet, so the address is fixed.
+
+### macOS
+
+```sh
+tools/setup-macos.sh
+```
+
+The same builds with Homebrew (Apple Silicon, macOS 27, tested 2026-12-26): the script installs GTK 3,
+SDL 2, libpng, bzip2, GLib, gmp and cpanminus itself, and puts z88dk's Perl modules into `src/perl5`
+(no change to the system Perl). The host's address comes from `route` and `ipconfig` instead of `ip`.
+Fuse's window is the GTK 3 one, as on Linux. Tested: `make`, `make shot`, the Spectranet boot screen.
 
 ## Use
 
@@ -164,7 +175,7 @@ A frame command (`press_key`, `run_frames`) that a breakpoint interrupts answers
 - **Emulator only so far**: no program of the kit has run on a real Spectranet yet.
 - **48K only** in the scripts (`--machine 48`); the 128 models are not set up.
 - **The Spectranet's own BASIC extensions and TNFS** are in the firmware but not used by the kit.
-- Linux only (tested on Debian/Ubuntu with Fuse's GTK 3 interface).
+- Tested on Debian/Ubuntu and macOS (Apple Silicon), with Fuse's GTK 3 interface.
 
 ## A new project: `make new`
 

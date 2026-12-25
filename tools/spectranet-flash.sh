@@ -16,9 +16,15 @@ FUSE=$KIT/opt/fuse-null/bin/fuse
 WORK=$KIT/build/spectranet-flash
 mkdir -p "$WORK" "$KIT/build/fuse-home" "$(dirname "$OUT")"
 
-route=$(ip -4 route show default 2>/dev/null | head -1)
-GW=${ZX_GW:-$(awk '{for(i=1;i<NF;i++) if($i=="via") print $(i+1)}' <<<"$route")}
-IP=${ZX_IP:-$(awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}' <<<"$route")}
+if command -v ip >/dev/null; then
+    route=$(ip -4 route show default 2>/dev/null | head -1)
+    GW=${ZX_GW:-$(awk '{for(i=1;i<NF;i++) if($i=="via") print $(i+1)}' <<<"$route")}
+    IP=${ZX_IP:-$(awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}' <<<"$route")}
+else    # macOS: no ip(8) - route(8) names the gateway and interface, ipconfig its address
+    route=$(route -n get default 2>/dev/null || true)
+    GW=${ZX_GW:-$(awk '$1=="gateway:" {print $2}' <<<"$route")}
+    IP=${ZX_IP:-$(ipconfig getifaddr "$(awk '$1=="interface:" {print $2}' <<<"$route")" 2>/dev/null || true)}
+fi
 DNS=${ZX_DNS:-$GW}
 : "${IP:=127.0.0.1}" "${GW:=127.0.0.1}" "${DNS:=127.0.0.1}"
 echo "Spectranet: IP $IP, gateway $GW, DNS $DNS"

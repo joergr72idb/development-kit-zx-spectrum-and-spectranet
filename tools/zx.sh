@@ -12,7 +12,7 @@ set -euo pipefail
 KIT=$(cd "$(dirname "$0")/.." && pwd)
 mode=${1:?run or shot}; tape=${2:-}; keys=${3:-}; frames=${4:-400}
 flash=$KIT/opt/spectranet/flash.bin
-[ -s "$flash" ] || { echo "no $flash: run tools/setup-linux.sh"; exit 1; }
+[ -s "$flash" ] || { echo "no $flash: run tools/setup-linux.sh (macOS: setup-macos.sh)"; exit 1; }
 mkdir -p "$KIT/build/fuse-home"
 
 opts=(--machine 48 --spectranet --no-spectranet-disable --kempston)

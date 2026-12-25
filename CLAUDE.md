@@ -6,6 +6,11 @@ Toolchain only - real programs live in their own project folders and point to th
 - `tools/setup-linux.sh` builds z88dk, the Spectranet libraries and Fuse 1.6.0 (gtk + null UI) into
   `opt/`. It rebuilds Fuse only when opt/fuse or opt/fuse-null is missing: after a change to
   tools/fuse-kit.patch run `rm -rf opt/fuse opt/fuse-null && tools/setup-linux.sh`.
+- macOS (2026-12-26): `tools/setup-macos.sh` = setup-linux.sh with Homebrew instead of apt, Perl modules
+  via cpanm into src/perl5 (PERL5LIB), CPATH/LIBRARY_PATH = brew prefix for z88dk (appmake needs gmp.h).
+  z88dk's tarball ships lib/clibs/zx_clib.lib, so the mac script also checks bin/z88dk-z80asm (a failed
+  build otherwise looks finished). spectranet-flash.sh: `route -n get default` + `ipconfig getifaddr`
+  when there is no `ip`. The firmware install timed out once while GCC used all cores; alone it takes ~75 s.
 - Patch work: unpack src/dl/fuse-1.6.0.tar.gz twice (a, b), apply the patch to b, edit, then
   `diff -ruN a b`, strip the timestamps and `diff -ruN` lines.
 - W5100 fixes in the patch (all found with fujinet-network-zx-spectrum's `make test`): RECV in

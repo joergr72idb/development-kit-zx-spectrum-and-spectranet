@@ -25,6 +25,9 @@ Z88DK   := $(CURDIR)/opt/z88dk
 export PATH := $(Z88DK)/bin:$(PATH)
 export ZCCCFG := $(Z88DK)/lib/config/
 
+DARWIN  := $(filter Darwin,$(shell uname -s))
+SETUP   := tools/setup-$(if $(DARWIN),macos,linux).sh
+APT     := $(if $(DARWIN),brew install,sudo apt install)
 ZCC     := zcc +zx -vn -O2
 NETLIBS := -lndos -llibsocket -llibspectranet
 TAP     ?= build/samples/hello.tap
@@ -83,12 +86,12 @@ check:
 	need() { if [ -n "$$1" ] && [ -e "$$1" ]; then printf 'ok        %s\n' "$$2"; else printf 'MISSING   %s - %s\n' "$$2" "$$3"; ok=0; fi; }; \
 	cmd()  { if command -v "$$1" >/dev/null 2>&1; then printf 'ok        %s\n' "$$1"; else printf 'MISSING   %s - %s\n' "$$1" "$$2"; ok=0; fi; }; \
 	may()  { if [ -e "$$1" ]; then printf 'ok        %s\n' "$$2"; else printf 'optional  %s - %s\n' "$$2" "$$3"; fi; }; \
-	need '$(Z88DK)/bin/zcc' 'z88dk' 'rm -rf opt/z88dk && tools/setup-linux.sh'; \
-	need '$(Z88DK)/lib/clibs/libspectranet.lib' 'Spectranet C libraries' 'rm -rf opt/z88dk && tools/setup-linux.sh'; \
-	need '$(CURDIR)/opt/fuse/bin/fuse' 'Fuse (window)' 'rm -rf opt/fuse && tools/setup-linux.sh'; \
-	need '$(CURDIR)/opt/fuse-null/bin/fuse' 'Fuse (no window)' 'rm -rf opt/fuse-null && tools/setup-linux.sh'; \
-	need '$(CURDIR)/opt/spectranet/flash.bin' 'Spectranet firmware' 'rm -rf opt/spectranet && tools/setup-linux.sh'; \
-	cmd 'python3' 'sudo apt install python3'; \
+	need '$(Z88DK)/bin/zcc' 'z88dk' 'rm -rf opt/z88dk && $(SETUP)'; \
+	need '$(Z88DK)/lib/clibs/libspectranet.lib' 'Spectranet C libraries' 'rm -rf opt/z88dk && $(SETUP)'; \
+	need '$(CURDIR)/opt/fuse/bin/fuse' 'Fuse (window)' 'rm -rf opt/fuse && $(SETUP)'; \
+	need '$(CURDIR)/opt/fuse-null/bin/fuse' 'Fuse (no window)' 'rm -rf opt/fuse-null && $(SETUP)'; \
+	need '$(CURDIR)/opt/spectranet/flash.bin' 'Spectranet firmware' 'rm -rf opt/spectranet && $(SETUP)'; \
+	cmd 'python3' '$(if $(DARWIN),xcode-select --install,sudo apt install python3)'; \
 	if [ $$ok = 1 ]; then echo "the kit is ready"; else echo "the kit is NOT ready: see MISSING above"; exit 1; fi
 
 clean:
