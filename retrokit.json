@@ -23,7 +23,7 @@
   "roms": [],
   "setup": {
     "linux": "tools/setup-linux.sh",
-    "macos": null,
+    "macos": "tools/setup-macos.sh",
     "parts": [], "parts_note": "no part names: delete a folder of opt/ and run the setup again"
   },
   "program": {
