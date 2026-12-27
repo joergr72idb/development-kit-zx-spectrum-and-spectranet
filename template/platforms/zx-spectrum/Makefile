@@ -17,12 +17,13 @@ DEV     ?= $(firstword $(wildcard $(TOP)/devkits/$(KIT) $(abspath $(TOP)/../$(KI
 ifeq ($(DEV),)
 $(error the ZX Spectrum kit $(KIT) is neither in $(TOP)/devkits/ nor next to $(TOP): make DEV=/path/to/kit)
 endif
+# zcc by its full path: Apple's make 3.81 runs a plain command with the PATH make started with
 export PATH := $(DEV)/opt/z88dk/bin:$(PATH)
 export ZCCCFG := $(DEV)/opt/z88dk/lib/config/
 SHOT_MS ?= 6000
 KEYS    ?=
 
-ZCC     := zcc +zx -vn -O2 -I$(CURDIR) -I$(abspath ../../core)
+ZCC     := $(DEV)/opt/z88dk/bin/zcc +zx -vn -O2 -I$(CURDIR) -I$(abspath ../../core)
 # text through the ROM's print routine (32 columns, the ROM font), see platform.c
 ROMTEXT := -pragma-redirect:fputc_cons=fputc_cons_rom_rst
 CORE    := $(wildcard ../../core/*.c)
