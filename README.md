@@ -22,7 +22,8 @@ carries a `Co-Authored-By: Claude` line. The tools it builds are other people's 
 | [Spectranet firmware](https://github.com/spectrumero/spectranet/releases/tag/v2.0) v2.0 | the board's ROM, installed and configured into an emulated flash image by `tools/spectranet-flash.sh` |
 
 There is no FujiNet for the Spectrum. For programs written against fujinet-lib's network calls
-(`network_open`, `network_read`, ...) there is the separate layer **fujinet-network-zx-spectrum**, which
+(`network_open`, `network_read`, ...) there is the separate layer
+[**fujinet-network-zx-spectrum**](https://github.com/joergr72idb/fujinet-network-zx-spectrum) (unofficial), which
 offers them on top of the Spectranet's sockets (like fujinet-network-cpc on the CPC's M4 board).
 
 ## Setup (Debian/Ubuntu)
