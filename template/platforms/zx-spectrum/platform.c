@@ -4,6 +4,7 @@
  * Keys from the ROM's keyboard routine: the interrupt puts each new key into LAST_K and sets
  * bit 5 of FLAGS. */
 #include <stdio.h>
+#include <stdlib.h>              /* inp */
 #include <string.h>
 #include "retro_platform.h"
 
@@ -68,4 +69,67 @@ unsigned char rp_wait_key(void)
         ;
     FLAGS &= ~0x20;
     return key_code(LAST_K);            /* a cursor joystick types keys 5-8: digits here */
+}
+
+/* straight into the bitmap with the ROM's font (from the space at $3D00): no cursor, no scrolling */
+void rp_text(unsigned char row, unsigned char col, const char *s, unsigned char width)
+{
+    unsigned char *p, *font;
+    unsigned char l;
+
+    if (row >= RP_ROWS)
+        return;
+    for (; width && col < RP_COLS; --width, ++col) {
+        p = (unsigned char *)(0x4000 | (unsigned int)(row & 0x18) << 8 | (row & 7) << 5 | col);
+        font = (unsigned char *)(0x3C00 + ((unsigned int)(*s ? *s++ : ' ') << 3));
+        for (l = 0; l < 8; ++l) {
+            *p = *font++;
+            p += 256;                   /* the next pixel line of a character is 256 bytes on */
+        }
+    }
+}
+
+/* the ROM's frame counter FRAMES: the low two bytes */
+#define FRAMES   (*(volatile unsigned int *)23672)
+
+unsigned int rp_clock(void)
+{
+    unsigned int t;
+
+    do                                  /* the interrupt may count between the two bytes */
+        t = FRAMES;
+    while (t != FRAMES);
+    return t;
+}
+
+/* A Kempston joystick at port 31: bits 0-4 right, left, down, up, fire. Without one the port reads
+   whatever is on the bus, often $FF: bits 5-7 set mean "no Kempston". */
+static unsigned char kempston(void)
+{
+    unsigned char k = inp(31);
+
+    return k & 0xE0 ? 0 : k;
+}
+
+/* Then a cursor joystick, or the keys it types: 5 left, 6 down, 7 up, 8 right, 0 fire. Keyboard
+   half-rows, 0 = pressed: $EFFE bits 0-4 = 0 9 8 7 6, $F7FE bit 4 = 5. */
+unsigned char rp_stick(void)
+{
+    unsigned char k = kempston();
+
+    if (k & 8) return RP_KEY_UP;
+    if (k & 4) return RP_KEY_DOWN;
+    if (k & 2) return RP_KEY_LEFT;
+    if (k & 1) return RP_KEY_RIGHT;
+    k = inp(0xEFFE);
+    if (!(k & 0x08)) return RP_KEY_UP;
+    if (!(k & 0x10)) return RP_KEY_DOWN;
+    if (!(inp(0xF7FE) & 0x10)) return RP_KEY_LEFT;
+    if (!(k & 0x04)) return RP_KEY_RIGHT;
+    return 0;
+}
+
+unsigned char rp_fire(void)
+{
+    return (kempston() & 0x10) != 0 || !(inp(0xEFFE) & 1);
 }

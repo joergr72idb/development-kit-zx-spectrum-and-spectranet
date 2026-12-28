@@ -188,8 +188,10 @@ cd ../my-game/platforms/zx-spectrum && make run
 writes a small C project that builds, runs and shoots at once:
 
 - `my-game/core/` - the program (`main.c`: says hello, counts keys until RETURN) and
-  `retro_platform.h`, the calls it may use: `rp_init`, `rp_clear`, `rp_print`, `rp_key`,
-  `rp_wait_key`, `rp_exit`. The rules for portable C on all the kits' compilers are in that file.
+  `retro_platform.h`, the calls it may use: `rp_init`, `rp_clear`, `rp_print`, `rp_text`
+  (text at a fixed place), `rp_clock` (a clock, `RP_HZ` counts a second), `rp_key`, `rp_wait_key`,
+  `rp_stick` and `rp_fire` (joystick: Kempston, or the keys 5 6 7 8 and 0), `rp_exit`.
+  The rules for portable C on all the kits' compilers are in that file.
 - `my-game/platforms/zx-spectrum/` - this machine's layer (`platform.c`, `platform.h`) and a `Makefile` with
   `make`, `make run`, `make shot`, `make disk`, `make clean` and `make program` (prints the program's path).
 
