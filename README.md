@@ -214,6 +214,10 @@ Text goes through the ROM's print routine (32 columns, the ROM font, so that `ma
 routine: the cursor keys are CAPS SHIFT + 5-8, DELETE is CAPS SHIFT + 0, and EDIT (CAPS SHIFT + 1)
 stands in for ESC (BREAK reaches a program as a plain space).
 
+`build/NAME.lines` (since 2026-12-29) says which C line every address of the program belongs to: the Retro Workbench's
+inspector shows the line and takes `main.c:24` as a breakpoint. `tools/clines.py` writes it at every build, from z88dk's `-Cc-gcline -Ca-debug`;
+the program itself is the same without it.
+
 ## Disk images: `make disk`
 
 ```sh

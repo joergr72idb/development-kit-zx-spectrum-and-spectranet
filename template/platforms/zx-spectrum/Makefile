@@ -23,7 +23,8 @@ export ZCCCFG := $(DEV)/opt/z88dk/lib/config/
 SHOT_MS ?= 6000
 KEYS    ?=
 
-ZCC     := $(DEV)/opt/z88dk/bin/zcc +zx -vn -O2 -I$(CURDIR) -I$(abspath ../../core)
+# -Cc-gcline -Ca-debug: which C line is where, for the Retro Workbench's inspector; the program is the same without them
+ZCC     := $(DEV)/opt/z88dk/bin/zcc +zx -vn -O2 -Cc-gcline -Ca-debug -I$(CURDIR) -I$(abspath ../../core)
 # text through the ROM's print routine (32 columns, the ROM font), see platform.c
 ROMTEXT := -pragma-redirect:fputc_cons=fputc_cons_rom_rst
 # the network, when a C file in core/ includes rp_net.h
@@ -56,6 +57,7 @@ build/platform.o: platform.c $(HDRS) | build
 
 $(PROG): $(OBJS)
 	cd build && $(ZCC) $(notdir $(OBJS)) -lndos $(NETLIB) $(ROMTEXT) -create-app -o $(NAME) -m
+	@python3 -I $(DEV)/tools/clines.py z88dk build/$(NAME).lines build/$(NAME).map || true
 	cp build/$(NAME).tap $@
 
 run: $(PROG)
