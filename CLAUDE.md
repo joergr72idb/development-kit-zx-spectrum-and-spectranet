@@ -52,7 +52,7 @@ Toolchain only - real programs live in their own project folders and point to th
 ## Reference library (local, never in git)
 
 - Before stating registers, addresses, timings or ROM/BIOS/OS calls, search the private reference
-  library first: `cd ../reference && _tools/find.sh PATTERN` (no Spectrum books yet: it searches all folders). Name the source with book
+  library first: `cd ../reference && _tools/find.sh PATTERN zx-spectrum` (ROM disassembly, ULA book; Z80: `cpu`). Name the source with book
   and PDF page (e.g. "Programmierlexikon für den Atari ST p.90"). The text is OCR: check hex values
   and tables on the PDF page itself. If the library is missing (another computer) or has nothing,
   say so instead of guessing.
