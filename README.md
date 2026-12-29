@@ -139,7 +139,7 @@ the tools.
 |---|---|
 | `screen_text`, `screenshot`, `type_text`, `press_key`, `run_frames`, `nmi`, `reset`, `quit` | the Spectrum as a user sees it (`nmi`: the Spectranet menu) |
 | `registers`, `read_memory`, `write_memory`, `disassemble` | addresses as `0x8000`, `$8000`, `32768` or a map name |
-| `breakpoint`, `wait_for_stop`, `continue`, `pause`, `step` | execute breakpoints, with conditions in Fuse's syntax (`A==1`); `step` with `over`: a call as one step |
+| `breakpoint`, `wait_for_stop`, `continue`, `pause`, `step` | execute breakpoints, with conditions in Fuse's syntax (`A==1`); `watch`: `write:ADDR`, `read:ADDR`, `access:ADDR` stop when memory is written or read; `step` with `over`: a call as one step |
 | `load_map`, `status` | names from z88dk's map (`build/samples/NAME.map`) |
 
 A z88dk program sits where it was linked, so the map's addresses are the real ones. The map also

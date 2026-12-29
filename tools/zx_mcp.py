@@ -59,7 +59,8 @@ class Fuse:
                 self.f.flush()
                 reply = self.f.readline()
                 if reply:
-                    r = json.loads(reply)
+                    # Fuse's list leaves the memory watches out, but not the comma behind them
+                    r = json.loads(reply.replace('"breakpoints":[,', '"breakpoints":['))
                     if not r.get("ok"):
                         raise ToolError(f"Fuse: {r.get('error')} ({line.split()[0]})")
                     return r
@@ -86,6 +87,7 @@ def read_map(path):
 class Session:
     def __init__(self):
         self.fuse = Fuse()
+        self.watches = {}        # Fuse's id -> (read|write|access, address, condition)
         self.syms = {}
         self.map_path = None
 
@@ -203,8 +205,32 @@ class Session:
             out.append(f"{l['addr']:04X}  {l['text']:<24}{'; ' + lab if lab and '+' not in lab else ''}")
         return "\n".join(out)
 
-    def t_breakpoint(self, action, addr=None, condition=None):
-        if action == "add":
+    def watch(self, action, watch, condition):
+        """a stop when memory is read or written. Fuse can do that ("break write ADDR"), its list does not show it:
+        the ids are kept here. A breakpoint made right behind it and taken away again tells the id."""
+        m = re.match(r"\s*(read|write|access)\s*:\s*(.+?)\s*$", str(watch), re.I)
+        if not m:
+            raise ToolError("watch: read:ADDR, write:ADDR or access:ADDR")
+        kind, a = m[1].lower(), self.addr(m[2])
+        if action == "remove":
+            ids = [i for i, w in self.watches.items() if w[:2] == (kind, a)]
+            if not ids:
+                raise ToolError(f"no {kind}:{a:04X}")
+            for i in ids:
+                self.fuse.cmd(f"delete {i}")
+                del self.watches[i]
+            return
+        for k in ("read", "write") if kind == "access" else (kind,):
+            self.fuse.cmd(f"break {k} {a} if {condition or '1 == 1'}")
+            last = max(b["id"] for b in self.fuse.cmd("break 0")["breakpoints"])
+            self.fuse.cmd(f"delete {last}")
+            self.watches[last - 1] = (kind, a, condition)
+
+    def t_breakpoint(self, action, addr=None, condition=None, watch=None):
+        if watch is not None and action in ("add", "remove"):
+            self.watch(action, watch, condition)
+            r = self.fuse.cmd("breaks")
+        elif action == "add":
             a = self.addr(addr)
             r = self.fuse.cmd(f"break {a}" + (f" if {condition}" if condition else ""))
         elif action == "remove":
@@ -216,12 +242,15 @@ class Session:
                 r = self.fuse.cmd(f"delete {i}")
         elif action == "clear":
             r = self.fuse.cmd("delete")
+            self.watches.clear()
         elif action == "list":
             r = self.fuse.cmd("breaks")
         else:
             raise ToolError("action: add, remove, clear or list")
         return [{"id": b["id"], "addr": f"{b['addr']:04X}", "at": self.label(b["addr"]),
-                 "condition": b["condition"]} for b in r["breakpoints"]] or "no breakpoints"
+                 "condition": b["condition"]} for b in r["breakpoints"]] + [
+                {"id": i, "watch": f"{k}:{a:04X}", "at": self.label(a), "condition": bool(c)}
+                for i, (k, a, c) in self.watches.items()] or "no breakpoints"
 
     def t_wait_for_stop(self, timeout_ms=10000):
         end = time.time() + int(timeout_ms) / 1000
@@ -313,8 +342,9 @@ TOOLS = [
      "name (main, CONNECT).", {"addr": S, "length": I}, ["addr"]),
     ("write_memory", "Writes hex bytes at addr.", {"addr": S, "hex": S}, ["addr", "hex"]),
     ("disassemble", "Z80 code from addr (default: the PC), with map names.", {"addr": S, "count": I}, []),
-    ("breakpoint", "Execute breakpoints (Fuse's debugger). action: add, remove, clear, list; condition "
-     "in Fuse's syntax, e.g. A==1.", {"action": S, "addr": S, "condition": S}, ["action"]),
+    ("breakpoint", "Breakpoints (Fuse's debugger). action: add, remove, clear, list; addr stops before the "
+     "instruction there, watch (read:ADDR, write:ADDR, access:ADDR) after one that reads or writes there; "
+     "condition in Fuse's syntax, e.g. A==1.", {"action": S, "addr": S, "condition": S, "watch": S}, ["action"]),
     ("wait_for_stop", "Waits until a breakpoint stops the Z80 (timeout_ms real time); returns the "
      "registers.", {"timeout_ms": I}, []),
     ("continue", "Runs on after a stop.", {}, []),
