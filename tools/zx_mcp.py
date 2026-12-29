@@ -240,11 +240,38 @@ class Session:
     def t_pause(self):
         return {"stopped": True, **self.regs(self.fuse.cmd("pause", timeout=10))}
 
-    def t_step(self, count=1):
+    def t_step(self, count=1, over=False):
         r = None
         for _ in range(int(count)):
-            r = self.fuse.cmd("step", timeout=10)
+            if over:
+                note = self.step_over()
+                if note:
+                    return note
+            else:
+                r = self.fuse.cmd("step", timeout=10)
         return self.regs(r)
+
+    def step_over(self):
+        """one instruction; a call, a rst, a repeating block instruction (ldir) and halt run to the next one"""
+        if not self.fuse.cmd("status")["halted"]:
+            raise ToolError("the Spectrum is running: pause first")
+        here, after = self.fuse.cmd(f"disasm {self.fuse.cmd('regs')['pc']} 2")["lines"]
+        if not re.match(r"(call|rst|halt|(ld|cp|in|ot)[id]r)\b", here["text"].strip(), re.I):
+            self.fuse.cmd("step", timeout=10)
+            return None
+        nxt = after["addr"]
+        had = {b["id"] for b in self.fuse.cmd("breaks")["breakpoints"]}
+        self.fuse.cmd(f"break {nxt}")
+        try:
+            self.fuse.cmd("continue")
+            stopped = self.t_wait_for_stop(5000)["stopped"]
+            if not stopped:
+                self.fuse.cmd("pause", timeout=10)
+        finally:
+            for b in self.fuse.cmd("breaks")["breakpoints"]:
+                if b["id"] not in had:
+                    self.fuse.cmd(f"delete {b['id']}")
+        return None if stopped else {"note": "the call did not return within 5 s - paused", **self.regs()}
 
     def t_load_map(self, map_path):
         self.syms = read_map(map_path)
@@ -292,7 +319,8 @@ TOOLS = [
      "registers.", {"timeout_ms": I}, []),
     ("continue", "Runs on after a stop.", {}, []),
     ("pause", "Stops the Z80 before its next instruction; returns the registers.", {}, []),
-    ("step", "Executes count instructions (stopped first).", {"count": I}, []),
+    ("step", "Executes count instructions (stopped first); over: a call, rst, ldir or halt runs to the next "
+     "instruction.", {"count": I, "over": {"type": "boolean"}}, []),
     ("load_map", "Reads a z88dk map file (build/samples/nettest.map) for names.", {"map_path": S},
      ["map_path"]),
     ("nmi", "Presses the NMI button: the Spectranet menu.", {}, []),

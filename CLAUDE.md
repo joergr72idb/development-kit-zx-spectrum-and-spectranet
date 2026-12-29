@@ -45,6 +45,7 @@ Toolchain only - real programs live in their own project folders and point to th
   `rp_shape`, `rp_tone`. Test: the workbench's `platform/test/show.c` (and `layer.c`) as core/main.c.
 
 - `make new` network (2026-12-29): `core/rp_net.h/.c/.mk`; `rp_net.mk` sets NETWORK when a core file includes rp_net.h and rewrites `build/network` when that changes. Test: the workbench's `platform/test/net.c` as core/main.c with `net_server.py`.
+- zx_mcp.py `step` over (2026-12-29): Fuse has none on the socket; a temporary breakpoint behind call, rst, ldir and halt.
 
 ## Reference library (local, never in git)
 
