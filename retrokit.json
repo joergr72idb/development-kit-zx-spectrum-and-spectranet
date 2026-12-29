@@ -56,7 +56,7 @@
            "note": "the tape file itself, copied: a 48K has no disk format; tape, divMMC and Spectranet TNFS all take it" },
   "shot": {
     "outputs": ["build/shot.png", "build/shot.scr", "build/shot.sna", "build/shot.txt"],
-    "shot_ms": { "variable": "SHOT_MS", "becomes": "FRAMES = ms x 50 / 1000" },
+    "shot_ms": { "variable": "SHOT_MS", "becomes": "FRAMES = ms x 50 / 1000", "keys_add": true },
     "fps": 50,
     "frames_mean": "emulated frames AFTER the tape has loaded (default 400), then KEYS",
     "keys": ["wait N", "type TEXT", "enter", "key NAME / key K+K", "joy DIR", "down K", "up K", "shot F", "nmi", "reset"],
