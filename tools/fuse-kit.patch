@@ -184,7 +184,7 @@
  #endif /* #ifndef FUSE_SPECTRANET_H */
 --- a/spectrum.c
 +++ b/spectrum.c
-@@ -87,6 +87,418 @@
+@@ -87,6 +87,425 @@
    /* .snapshot_to = */ NULL
  };
  
@@ -206,6 +206,7 @@
 +     ping, status          frames, halted, pc
 +     regs                  the Z80 registers
 +     peek ADDR LEN         memory as hex (as the Z80 sees it)     poke ADDR HEX
++     load FILE.szx         back to a snapshot; breakpoints stay
 +     disasm ADDR N         N instructions from Fuse's disassembler
 +     break ADDR [if COND]  an execute breakpoint (COND in Fuse's debugger syntax)
 +     delete [ID]           one breakpoint, or all             breaks   the list
@@ -489,6 +490,12 @@
 +    if( halted ) { kit_regs(); return; }
 +    debugger_mode = DEBUGGER_MODE_HALTED; kit_step_pending = 1; return;
 +  }
++  if( !strcmp( cmd, "load" ) ) {
++    if( !arg[0] ) kit_error( "load FILE.szx" );
++    else if( snapshot_read( arg ) ) kit_error( "not loaded" );
++    else kit_ok();
++    return;
++  }
 +  if( halted && ( !strcmp( cmd, "wait" ) || !strcmp( cmd, "key" ) || !strcmp( cmd, "nmi" ) ||
 +                  !strcmp( cmd, "reset" ) ) ) {
 +    kit_error( "stopped at a breakpoint: continue first" ); return;
@@ -603,7 +610,7 @@
  static void
  spectrum_frame_event_fn( libspectrum_dword last_tstates, int type,
  			 void *user_data )
-@@ -99,6 +511,7 @@
+@@ -99,6 +518,7 @@
    ui_joystick_poll();
    timer_estimate_speed();
    debugger_add_time_events();

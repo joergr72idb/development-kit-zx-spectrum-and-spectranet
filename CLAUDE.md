@@ -43,6 +43,9 @@ Toolchain only - real programs live in their own project folders and point to th
 - `chips` (2026-12-30): tools/zx_chips.py, from the .szx the patch's `snap` command writes (build/mcp-chips.szx, blocks SPCR and SNET). `breakpoint` watch
   `write:port $FE` = Fuse's `break port write`; for the ULA only the low byte counts. No `set_register`: the patch's socket has no command for it, and Fuse's
   own `set` cannot be reached through `break`. Test: the workbench's `RWB_INSPECT=chips_zx tools/itest.sh`.
+- `freeze`/`restore` (2026-12-30): `snap` and the patch's `load FILE.szx` (snapshot_read, also while halted). zx_mcp.py checks the blocks of the .szx first and asks `load` without
+  a file whether this Fuse knows it. The setups look for the text `load FILE.szx` in the binaries and rebuild an older Fuse (`kit_fuse`): change that text with the next change of the patch. A watch's stop names the instruction (`last_instruction`): Fuse stops behind it, so the ones that end at the pc are tried with
+  the registers as they are. Test: the workbench's `RWB_INSPECT=investigate_zx` and `freeze_zx tools/itest.sh`.
 - `retrokit.json` (2026-12-17) describes the kit for tools that drive several kits (format 0.1, see README):
   keep it in step when targets, variables, ports, outputs, key commands or the MCP server change.
 - `make new` (2026-12-22): `template/core/` is a copy of the Retro Workbench's `template/core/` (its `tools/sync-template.sh` writes it, its unit test checks it): change it there, not here. `template/platforms/*/` is this kit's own.

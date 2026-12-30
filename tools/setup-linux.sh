@@ -49,7 +49,9 @@ fetch() {   # fetch URL FILE
 }
 
 # ---- Fuse + libspectrum ------------------------------------------------------------------------
-if [ ! -x "$OPT/fuse/bin/fuse" ] || [ ! -x "$OPT/fuse-null/bin/fuse" ]; then
+# also when it was built with an older tools/fuse-kit.patch: "load" is the patch's newest command (kit v1.13)
+kit_fuse() { [ -x "$1" ] && LC_ALL=C grep -q 'load FILE.szx' "$1"; }
+if ! kit_fuse "$OPT/fuse/bin/fuse" || ! kit_fuse "$OPT/fuse-null/bin/fuse"; then
     fetch "https://downloads.sourceforge.net/project/fuse-emulator/libspectrum/$LIBSPECTRUM_VER/libspectrum-$LIBSPECTRUM_VER.tar.gz" libspectrum-$LIBSPECTRUM_VER.tar.gz
     fetch "https://downloads.sourceforge.net/project/fuse-emulator/fuse/$FUSE_VER/fuse-$FUSE_VER.tar.gz" fuse-$FUSE_VER.tar.gz
     echo "build libspectrum"

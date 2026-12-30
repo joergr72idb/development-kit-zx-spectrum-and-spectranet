@@ -19,6 +19,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -203,6 +204,61 @@ class Session:
         return {"state": "stopped" if self.fuse.cmd("status")["halted"] else "running",
                 "chips": zx_chips.chips(data, lambda a, n: bytes.fromhex(self.fuse.cmd(f"peek {a} {n}")["data"]))}
 
+    def state_file(self, path):
+        if path and not os.path.isabs(path):
+            raise ToolError("path: a full path, please")
+        return path or os.path.join(KIT, "build", "mcp-freeze.szx")
+
+    @staticmethod
+    def whole_state(path):
+        """a .szx whose blocks end where the file ends, with the Z80 and the memory in it"""
+        with open(path, "rb") as f:
+            d = f.read()
+        i, names = 8, set()
+        while i + 8 <= len(d):
+            names.add(d[i:i + 4])
+            i += 8 + int.from_bytes(d[i + 4:i + 8], "little")
+        return d[:4] == b"ZXST" and i == len(d) and {b"Z80R", b"RAMP"} <= names
+
+    def can_load(self):
+        """a Fuse built before the kit's v1.13 cannot take a snapshot back"""
+        try:
+            self.fuse.cmd("load")
+        except ToolError as e:
+            if "unknown command" in str(e):
+                raise ToolError("this Fuse was built before kit v1.13 and cannot restore: build it again ("
+                                f"{'tools/setup-macos.sh' if sys.platform == 'darwin' else 'tools/setup-linux.sh'})")
+
+    def t_freeze(self, path=None):
+        path, tmp = self.state_file(path), os.path.join(KIT, "build", "mcp-state.szx")
+        self.can_load()
+        if not os.path.isdir(os.path.dirname(path)):
+            raise ToolError(f"the folder {os.path.dirname(path)} does not exist")
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        self.fuse.cmd(f"snap {tmp}")
+        if not os.path.exists(tmp) or not self.whole_state(tmp):
+            raise ToolError("Fuse could not save its state")
+        shutil.move(tmp, path)
+        return {**self.state(), "saved": path, "bytes": os.path.getsize(path)}
+
+    def t_restore(self, path=None):
+        path, tmp = self.state_file(path), os.path.join(KIT, "build", "mcp-state.szx")
+        if not os.path.exists(path):
+            raise ToolError(f"{path} does not exist: freeze first")
+        if not self.whole_state(path):
+            raise ToolError(f"{path} is no whole state file of Fuse (.szx)")
+        self.can_load()
+        shutil.copyfile(path, tmp)
+        try:
+            self.fuse.cmd(f"load {tmp}")
+        finally:
+            os.remove(tmp)
+        return {**self.state(), "restored": path}
+
+    def state(self):
+        return {"state": "stopped", **self.regs()} if self.fuse.cmd("status")["halted"] else {"state": "running"}
+
     def t_write_memory(self, addr, hex):
         a = self.addr(addr)
         h = hex.replace(" ", "")
@@ -265,7 +321,34 @@ class Session:
         many = sorted({w[1] for w in self.watches.values()}) if not isinstance(a, str) else [a]
         if len(many) > 1 and (many[-1] - many[0] != len(many) - 1):
             return {}
-        return {"watch": f"{self.place(a)} is {dict(write='written', read='read', access='read or written')[kind]}"}
+        by = self.last_instruction(pc, [x for x in many if not isinstance(x, str)])
+        return {"watch": f"{self.place(a)} is {dict(write='written', read='read', access='read or written')[kind]}"
+                         + (f" by the instruction at ${by:04X}" if by is not None else "")}
+
+    def last_instruction(self, pc, places):
+        """Fuse stops behind the instruction that used a watched address. Which one it was: the one that ends at the pc (LDIR:
+        that stands there) and uses that address with the registers as they are now. None when that is not certain."""
+        r, hits = self.fuse.cmd("regs"), []
+        for n in (0, 1, 2, 3, 4):
+            l = self.fuse.cmd(f"disasm {(pc - n) & 0xFFFF} 1")["lines"][0]
+            text = l["text"].upper().replace(" ", "")
+            if n == 0 and not re.match(r"(LD|CP)[ID]R", text) or n and l["len"] != n:
+                continue
+            m = re.match(r"(?:LD|CP)([ID])R?$", text)
+            if m:
+                at = {(r[p] + (-1 if m[1] == "I" else 1)) & 0xFFFF for p in ("hl", "de")}
+            else:
+                m = re.search(r"\((HL|BC|DE|IX|IY|[0-9A-F]{4})(?:([+-])([0-9A-F]{2}))?\)", text)
+                if not m or text.startswith("JP") or "(SP)" in text:
+                    continue
+                at = r[m[1].lower()] if m[1].lower() in r else int(m[1], 16)
+                at = {(at + (int(m[3], 16) * (-1 if m[2] == "-" else 1) if m[3] else 0)) & 0xFFFF}
+                wide = re.fullmatch(r"LD(?:\([0-9A-F]{4}\),(?:HL|BC|DE|SP|IX|IY)|(?:HL|BC|DE|SP|IX|IY),\([0-9A-F]{4}\))", text)
+                if wide:
+                    at |= {(x + 1) & 0xFFFF for x in at}
+            if at & set(places):
+                hits.append((pc - n) & 0xFFFF)
+        return hits[0] if len(hits) == 1 else None
 
     def t_breakpoint(self, action, addr=None, condition=None, watch=None):
         if watch is not None and action in ("add", "remove"):
@@ -383,6 +466,10 @@ TOOLS = [
      "name (main, CONNECT).", {"addr": S, "length": I}, ["addr"]),
     ("chips", "What the ULA's port $FE, the Spectranet's paging and its W5100 hold, with its meaning (JSON), and some of the ROM's system "
      "variables. From a snapshot Fuse writes: nothing is changed.", {}, []),
+    ("freeze", "Saves the whole Spectrum in a file: memory, registers, ULA, the picture's position, the Spectranet's paging (not open "
+     "connections). It runs or stands still as before.", {"path": {"type": "string", "description": "full path (default: the kit's build/mcp-freeze.szx)"}}, []),
+    ("restore", "Brings back what freeze saved, also in a Fuse started later. Breakpoints stay as they are now.",
+     {"path": {"type": "string", "description": "full path (default: as freeze)"}}, []),
     ("write_memory", "Writes hex bytes at addr.", {"addr": S, "hex": S}, ["addr", "hex"]),
     ("disassemble", "Z80 code from addr (default: the PC), with map names.", {"addr": S, "count": I}, []),
     ("breakpoint", "Breakpoints (Fuse's debugger). action: add, remove, clear, list; addr stops before the "
