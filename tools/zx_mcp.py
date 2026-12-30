@@ -26,6 +26,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import zxkeys  # noqa: E402  (the kit's key table)
+import zx_chips  # noqa: E402  (what the ULA and the Spectranet hold)
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOCK = os.environ.get("ZX_SOCK", os.path.join(KIT, "build", "fuse.sock"))
@@ -191,6 +192,17 @@ class Session:
             lines.append(f"{(a + i) & 0xFFFF:04X}  {chunk.hex(' '):<47}  {text}")
         return "\n".join(lines)
 
+    def t_chips(self):
+        path = os.path.join(KIT, "build", "mcp-chips.szx")
+        if os.path.exists(path):
+            os.remove(path)
+        self.fuse.cmd(f"snap {path}")
+        if not os.path.exists(path):
+            raise ToolError("Fuse wrote no snapshot")
+        data = open(path, "rb").read()
+        return {"state": "stopped" if self.fuse.cmd("status")["halted"] else "running",
+                "chips": zx_chips.chips(data, lambda a, n: bytes.fromhex(self.fuse.cmd(f"peek {a} {n}")["data"]))}
+
     def t_write_memory(self, addr, hex):
         a = self.addr(addr)
         h = hex.replace(" ", "")
@@ -210,21 +222,50 @@ class Session:
         the ids are kept here. A breakpoint made right behind it and taken away again tells the id."""
         m = re.match(r"\s*(read|write|access)\s*:\s*(.+?)\s*$", str(watch), re.I)
         if not m:
-            raise ToolError("watch: read:ADDR, write:ADDR or access:ADDR")
-        kind, a = m[1].lower(), self.addr(m[2])
+            raise ToolError("watch: read:ADDR, write:ADDR or access:ADDR (also FIRST-LAST, or port $FE)")
+        kind, port, two = m[1].lower(), re.fullmatch(r"port\s*(\S+)", m[2], re.I), re.fullmatch(r"(.+)-(\$[0-9A-Fa-f]+)", m[2])
+        first = self.addr(port[1] if port else two[1] if two else m[2])
+        last = self.addr(two[2]) if two else first
+        if not first <= last < first + 16:
+            raise ToolError("watch: a range of 1 to 16 bytes, its first address first")
+        places = [f"port {first}"] if port else list(range(first, last + 1))
         if action == "remove":
-            ids = [i for i, w in self.watches.items() if w[:2] == (kind, a)]
+            ids = [i for i, w in self.watches.items() if w[0] == kind and w[1] in places]
             if not ids:
-                raise ToolError(f"no {kind}:{a:04X}")
+                raise ToolError(f"no {kind}:{m[2]}")
             for i in ids:
                 self.fuse.cmd(f"delete {i}")
                 del self.watches[i]
             return
-        for k in ("read", "write") if kind == "access" else (kind,):
-            self.fuse.cmd(f"break {k} {a} if {condition or '1 == 1'}")
-            last = max(b["id"] for b in self.fuse.cmd("break 0")["breakpoints"])
-            self.fuse.cmd(f"delete {last}")
-            self.watches[last - 1] = (kind, a, condition)
+        for a in places:
+            for k in ("read", "write") if kind == "access" else (kind,):
+                # the ULA listens to every even port, a program may use another one than $FE: the low byte counts
+                where = f"port {k} {'0xff' if first == zx_chips.ULA else '0xffff'}:{first}" if port else f"{k} {a}"
+                self.fuse.cmd(f"break {where} if {condition or '1 == 1'}")
+                newest = max(b["id"] for b in self.fuse.cmd("break 0")["breakpoints"])
+                self.fuse.cmd(f"delete {newest}")
+                self.watches[newest - 1] = (kind, a, condition)
+
+    def place(self, a):
+        """a watched place in words"""
+        if isinstance(a, str):
+            p = int(a.split()[1])
+            return zx_chips.port_text(p) + (f" ({zx_chips.PORTS[p]})" if p in zx_chips.PORTS else "")
+        name = next((n for v, (n, size) in zx_chips.VARS.items() if v <= a < v + size), None) or self.label(a)
+        return f"{name} (${a:04X})" if name else f"${a:04X}"
+
+    def watch_hit(self):
+        """what a stop was for. Fuse does not say it: known only when no breakpoint is at the pc and one place is watched"""
+        if len({(w[0], w[1] if isinstance(w[1], str) else "") for w in self.watches.values()}) != 1:
+            return {}
+        pc = self.fuse.cmd("regs")["pc"]
+        if any(b["addr"] == pc for b in self.fuse.cmd("breaks")["breakpoints"]):
+            return {}
+        kind, a = list(self.watches.values())[0][:2]
+        many = sorted({w[1] for w in self.watches.values()}) if not isinstance(a, str) else [a]
+        if len(many) > 1 and (many[-1] - many[0] != len(many) - 1):
+            return {}
+        return {"watch": f"{self.place(a)} is {dict(write='written', read='read', access='read or written')[kind]}"}
 
     def t_breakpoint(self, action, addr=None, condition=None, watch=None):
         if watch is not None and action in ("add", "remove"):
@@ -249,7 +290,7 @@ class Session:
             raise ToolError("action: add, remove, clear or list")
         return [{"id": b["id"], "addr": f"{b['addr']:04X}", "at": self.label(b["addr"]),
                  "condition": b["condition"]} for b in r["breakpoints"]] + [
-                {"id": i, "watch": f"{k}:{a:04X}", "at": self.label(a), "condition": bool(c)}
+                {"id": i, "watch": f"{k}:{a if isinstance(a, str) else f'{a:04X}'}", "at": "" if isinstance(a, str) else self.label(a), "condition": bool(c)}
                 for i, (k, a, c) in self.watches.items()] or "no breakpoints"
 
     def t_wait_for_stop(self, timeout_ms=10000):
@@ -257,7 +298,7 @@ class Session:
         while True:
             s = self.fuse.cmd("status")
             if s["halted"]:
-                return {"stopped": True, **self.regs()}
+                return {"stopped": True, **self.watch_hit(), **self.regs()}
             if time.time() > end:
                 return {"stopped": False, "note": "timed out; still running"}
             time.sleep(0.05)
@@ -340,10 +381,12 @@ TOOLS = [
     ("registers", "The Z80 registers (hex) and the function the PC is in.", {}, []),
     ("read_memory", "Memory as the Z80 sees it, as a hex dump. addr: 0x8000, $8000, 32768 or a map "
      "name (main, CONNECT).", {"addr": S, "length": I}, ["addr"]),
+    ("chips", "What the ULA's port $FE, the Spectranet's paging and its W5100 hold, with its meaning (JSON), and some of the ROM's system "
+     "variables. From a snapshot Fuse writes: nothing is changed.", {}, []),
     ("write_memory", "Writes hex bytes at addr.", {"addr": S, "hex": S}, ["addr", "hex"]),
     ("disassemble", "Z80 code from addr (default: the PC), with map names.", {"addr": S, "count": I}, []),
     ("breakpoint", "Breakpoints (Fuse's debugger). action: add, remove, clear, list; addr stops before the "
-     "instruction there, watch (read:ADDR, write:ADDR, access:ADDR) after one that reads or writes there; "
+     "instruction there, watch (read:ADDR, write:ADDR, access:ADDR; ADDR also FIRST-LAST, up to 16 bytes, or port $FE) after one that reads or writes there; "
      "condition in Fuse's syntax, e.g. A==1.", {"action": S, "addr": S, "condition": S, "watch": S}, ["action"]),
     ("wait_for_stop", "Waits until a breakpoint stops the Z80 (timeout_ms real time); returns the "
      "registers.", {"timeout_ms": I}, []),
