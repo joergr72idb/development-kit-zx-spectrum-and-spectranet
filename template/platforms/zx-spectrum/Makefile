@@ -30,9 +30,9 @@ ROMTEXT := -pragma-redirect:fputc_cons=fputc_cons_rom_rst
 # the network, when a C file in core/ includes rp_net.h
 include ../../core/rp_net.mk
 ifneq ($(NETWORK),)
-FNZX    ?= $(firstword $(wildcard $(TOP)/devkits/fujinet-network-zx-spectrum $(abspath $(TOP)/../fujinet-network-zx-spectrum)))
+FNZX    ?= $(firstword $(wildcard $(TOP)/devkits/fujinet-network-zx-spectrum $(abspath $(TOP)/../fujinet-network-zx-spectrum) $(DEV)/opt/fujinet-network-zx-spectrum))
 ifeq ($(FNZX),)
-$(error rp_net.h needs fujinet-network-zx-spectrum in $(TOP)/devkits/ or next to $(TOP): git clone https://github.com/joergr72idb/fujinet-network-zx-spectrum)
+$(error rp_net.h needs fujinet-network-zx-spectrum: run tools/setup-linux.sh (macOS: tools/setup-macos.sh) in $(DEV))
 endif
 ZCC     += -DRP_NET -I$(FNZX)/include
 NET     := build/fujinet-network.o

@@ -7,6 +7,7 @@
 #   opt/fuse         Fuse 1.6.0 with a window (GTK 3, make run), patched: tools/fuse-kit.patch
 #   opt/fuse-null    the same Fuse without a window (make shot)
 #   opt/spectranet   flash.bin: the Spectranet firmware, installed and configured in Fuse
+#   opt/fujinet-network-zx-spectrum   the network library for programs with rp_net.h
 set -euo pipefail
 # not as root (or with sudo): everything made here would belong to root, and every later run as
 # your own user fails with "Permission denied". RETRO_ALLOW_ROOT=1: a container with only root.
@@ -25,6 +26,7 @@ Z88DK_VER=2.5
 FUSE_VER=1.6.0
 LIBSPECTRUM_VER=1.5.0
 SPECTRANET_REV=12c167d          # z88dk socket/spectranet libraries (spectrumero/spectranet)
+NETLIB_REV=3d4ffc4              # fujinet-network-zx-spectrum
 SPECTRANET_FW=v2.0              # firmware installer: R1002.x fails with "Write failed" in Fuse 1.6
 
 # ---- system packages (Homebrew) ---------------------------------------------------------------
@@ -103,5 +105,14 @@ if [ ! -s "$OPT/spectranet/flash.bin" ]; then
     echo "install the Spectranet firmware in Fuse"
     "$KIT/tools/spectranet-flash.sh" "$DL/spectranet-installer-$SPECTRANET_FW.tap" "$OPT/spectranet/flash.bin"
 fi
+
+# ---- the network library for programs with rp_net.h (GPL-3) ---
+NETLIB=fujinet-network-zx-spectrum
+case "$(git -C "$OPT/$NETLIB" rev-parse HEAD 2>/dev/null)" in
+"$NETLIB_REV"*) ;;
+*)  echo "fetch $NETLIB (GPL-3: a program with the network is GPL-3 too when you pass it on)"
+    [ -d "$OPT/$NETLIB/.git" ] || git clone -q "https://github.com/joergr72idb/$NETLIB.git" "$OPT/$NETLIB"
+    git -C "$OPT/$NETLIB" fetch -q && git -C "$OPT/$NETLIB" checkout -q "$NETLIB_REV" ;;
+esac
 
 echo "done: opt/ is ready. Try: make && make shot"

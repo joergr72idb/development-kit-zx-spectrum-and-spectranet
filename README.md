@@ -202,7 +202,7 @@ writes a small C project that builds, runs and shoots at once:
 **The network** is there when a C file in `core/` says `#include "rp_net.h"`: `rp_net_get(host, path, answer, size)` fetches a
 text from a web server; `rp_net_open`, `rp_net_send`, `rp_net_read` and `rp_net_close` are one TCP connection for a protocol
 of your own. The same calls work on all nine machines; the rules are in `core/rp_net.h`. Without that line the
-program stays as small as before. Here it uses the Spectranet with [fujinet-network-zx-spectrum](https://github.com/joergr72idb/fujinet-network-zx-spectrum), cloned next to the project or into its `devkits/`.
+program stays as small as before. Here it uses the Spectranet with [fujinet-network-zx-spectrum](https://github.com/joergr72idb/fujinet-network-zx-spectrum), which the setup fetches into `opt/`. A clone of your own next to the project or in its `devkits/` comes first.
 Plain HTTP only. The network code is GPL-3, so a program that you pass on with it has to be GPL-3 too.
 
 `core/` is the same in every kit with `make new`. Run `make new DIR=../my-game` in another kit (e.g.

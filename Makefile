@@ -80,6 +80,7 @@ echo:
 # (git checkouts in src/, versions in download names, tools from apt/brew) - for bug reports
 versions:
 	@tools/versions.sh
+	@d=opt/fujinet-network-zx-spectrum; [ ! -e $$d/.git ] || echo "fujinet-network-zx-spectrum: $$(git -C $$d describe --tags --always)"
 
 check:
 	@ok=1; \
@@ -91,6 +92,7 @@ check:
 	need '$(CURDIR)/opt/fuse/bin/fuse' 'Fuse (window)' 'rm -rf opt/fuse && $(SETUP)'; \
 	need '$(CURDIR)/opt/fuse-null/bin/fuse' 'Fuse (no window)' 'rm -rf opt/fuse-null && $(SETUP)'; \
 	need '$(CURDIR)/opt/spectranet/flash.bin' 'Spectranet firmware' 'rm -rf opt/spectranet && $(SETUP)'; \
+	may '$(CURDIR)/opt/fujinet-network-zx-spectrum/src/fujinet-network.c' 'network library (rp_net.h)' 'not there: $(SETUP)'; \
 	cmd 'python3' '$(if $(DARWIN),xcode-select --install,sudo apt install python3)'; \
 	if [ $$ok = 1 ]; then echo "the kit is ready"; else echo "the kit is NOT ready: see MISSING above"; exit 1; fi
 
